@@ -1,0 +1,50 @@
+schemaId: urn:ec:aidf:schema:skill:manifest:1
+schemaVersion: 1
+id: implementation
+revision: 1
+lifecycleStatus: active
+authorityStatus: unverified
+provenance: { origin: human-input, sourceReferences: [docs/reference/approval-and-retry-contracts.md] }
+title: Implementation
+summary: Modify only approved paths and behavior for one exact task revision.
+category: implementation
+workflowDepths:
+  lightweight: Apply a narrow change and its focused tests within unchanged authorization.
+  comprehensive: Implement coordinated changes with staged verification, findings, and documentation updates.
+  selectionFactors: [scope, risk, approved-requirements, cross-cutting-impact, security-impact]
+selection:
+  triggers: [An exact task revision has valid human approval and active execution ownership.]
+  nonTriggers: [The task is unapproved, stale, completed, rejected, cancelled, or planning-only.]
+  riskSignals: [Sensitive operations, data changes, public APIs, multiple packages, security boundaries.]
+preconditions:
+  contextManifestRequired: true
+  validApprovalRequired: true
+  activeExecutionRequired: true
+  conditions: [Task, context, paths, operations, and authoritative knowledge still match approval.]
+inputs:
+  - { name: approved-task, artifactKind: execution-task, required: true, representation: full, reason: Define exact authorized work. }
+  - { name: approval, artifactKind: approval-event, required: true, representation: full, reason: Establish current authorization. }
+  - { name: verification-plan, artifactKind: verification-plan, required: true, representation: full, reason: Guide evidence collection. }
+outputs:
+  - { name: scoped-changes, artifactKind: source-change-set, required: true, representation: reference-only, reason: Identify changes without duplicating implementation., authorityCeiling: unverified }
+  - { name: findings, artifactKind: execution-finding, required: false, representation: full, reason: Preserve gaps and follow-up work., authorityCeiling: unverified }
+context: { hierarchy: [project, domain, feature, task], dependencyExpansion: declared-only, unrestrictedLoading: false, inclusionReasonsRequired: true }
+permissions:
+  requiredOperations: [read-files, create-files, modify-files, run-local-checks, git-status, git-diff]
+  prohibitedOperations: [git-commit, git-push, publish, deploy]
+  requiredCapabilities: [source-editing, deterministic-verification]
+approvalPolicy: task-approval-required
+verification: [Every change stays within authorized paths and criteria, and actual checks and failures are reported.]
+failure:
+  - { condition: Scope or authoritative context materially changes., disposition: request-reapproval }
+  - { condition: Environment prevents required work., disposition: report-blocker }
+composition:
+  mandatory: []
+  optional:
+    - { skill: { id: architecture-decision, revision: 1 }, relationship: may-follow }
+    - { skill: { id: ui-ux-product-design, revision: 1 }, relationship: may-follow }
+  conditional:
+    - { skill: { id: browser-verification, revision: 1 }, relationship: verified-by, when: "The approved task has browser-facing acceptance criteria." }
+    - { skill: { id: quality-review, revision: 1 }, relationship: reviewed-by, when: "Independent review is required by risk or the verification plan." }
+instructionDocument: skills/implementation/SKILL.md
+referenceIndex: skills/implementation/references/index.yaml

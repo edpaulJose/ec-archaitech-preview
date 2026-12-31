@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ec:aidf:schema:execution:phase:1",
+  "title": "Execution phase definition",
+  "type": "object",
+  "x-aidf-required-sections": ["Objective", "Tasks", "Exit Criteria"],
+  "allOf": [
+    { "$ref": "urn:ec:aidf:schema:common:artifact-envelope:1" },
+    {
+      "required": ["title", "milestone", "objective", "tasks", "exitCriteria"],
+      "properties": {
+        "schemaId": { "const": "urn:ec:aidf:schema:execution:phase:1" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "milestone": { "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/artifactReference" },
+        "objective": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "tasks": { "type": "array", "minItems": 1, "items": { "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/artifactReference" } },
+        "exitCriteria": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1, "maxLength": 1000 } }
+      }
+    }
+  ],
+  "unevaluatedProperties": false
+}

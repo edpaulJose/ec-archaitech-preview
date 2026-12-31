@@ -1,0 +1,15 @@
+node_modules/
+dist/
+coverage/
+apps/local-workspace/native/evidence-fs/build/
+*.tsbuildinfo
+.DS_Store
+.env
+.env.*
+!.env.example
+.aidf/agent.env
+**/.aidf/agent.env
+
+# Machine-specific local client configuration and private connection backups
+/.codex/config.toml
+/.ec-archaitech/connection-backups/

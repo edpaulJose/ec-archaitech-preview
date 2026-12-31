@@ -1,0 +1,24 @@
+schemaId: urn:ec:aidf:schema:prompt:manifest:1
+schemaVersion: 1
+id: ui-ux-product-design
+revision: 1
+lifecycleStatus: active
+authorityStatus: unverified
+provenance: { origin: human-input, sourceReferences: [skills/ui-ux-product-design/manifest.yaml] }
+title: UI/UX Product Design Prompt
+purpose: Propose user-centered, accessible, responsive design grounded in approved product context.
+category: design
+mode: planning-read-only
+selection: { triggers: [Approved requirements materially affect user experience.], nonTriggers: [The task has no user-interface impact.] }
+skills: { required: [{ id: ui-ux-product-design, revision: 1 }], optional: [{ id: context-discovery, revision: 1 }], conditional: [{ id: architecture-decision, revision: 1 }] }
+variables:
+  - { name: product-context, type: document-list, required: true, source: knowledge, treatment: data, trust: repository-authoritative, representation: full, reason: Ground design in product goals., section: knowledge-data, absenceBehavior: error }
+  - { name: design-system, type: document, required: false, source: knowledge, treatment: data, trust: repository-authoritative, representation: full, reason: Preserve established conventions., section: knowledge-data, absenceBehavior: report-absent }
+context: { dependencyExpansion: declared-only, unrestrictedLoading: false, inclusionReasonsRequired: true, required: [{ artifactKind: product-context, representation: full, reason: Establish users and journeys. }], optional: [{ artifactKind: design-system, representation: full, reason: Reuse existing conventions. }], omissionReporting: true }
+output: { artifactKind: product-design-proposal, format: markdown, authorityCeiling: unverified, requiredSections: [Users and Journeys, Information Architecture, Interaction, Responsive and Accessibility, Evidence], mustReportFailures: true }
+rendering: { placeholderSyntax: "{{ aidf.variable-name }}", exactVariableMatching: true, unknownPlaceholder: error, nestedInterpolation: false, executableExpressions: false, evaluateSubstitutedPlaceholders: false, optionalAbsence: report-absent }
+security: { externalProviderHierarchyPreserved: true, knowledgeAuthorityIsInstructionAuthority: false, instructionAuthorityIsExecutionAuthorization: false, executionAuthorizationRequired: false, failClosedExecution: false, planningSafeRecovery: true, rawSecretsAllowed: false, toolOutputTreatment: untrusted-data }
+failure: [{ condition: Product intent is unknown., disposition: request-clarification }, { condition: Design change is material., disposition: request-reapproval }]
+composition: { slot: prompt-instruction, dependencies: [{ id: core-governance, revision: 1 }] }
+budgetClass: extended
+promptDocument: prompts/design/ui-ux-product-design/revisions/0001/PROMPT.md

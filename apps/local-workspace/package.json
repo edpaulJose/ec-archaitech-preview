@@ -1,0 +1,19 @@
+{
+  "name": "@ec/aidf-local-workspace",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "EC ArchAItect Workspace: project registration, repository intelligence, and controlled coding-agent workflows",
+  "scripts": {
+    "mcp:codex": "node src/codex-mcp-server.mjs",
+    "dev": "node src/server.mjs",
+    "start": "node src/server.mjs",
+    "build:evidence-helper:test": "node native/evidence-fs/build-evidence-fs-helper.mjs --testing",
+    "test": "node --test test/*.test.mjs",
+    "cli": "node src/cli.mjs",
+    "mcp": "node src/codex-mcp-server.mjs"
+  },
+  "bin": {
+    "ec-archaitech": "src/cli.mjs"
+  }
+}

@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ec:aidf:schema:onboarding:contradiction:1",
+  "title": "Onboarding contradiction",
+  "type": "object",
+  "x-aidf-required-sections": ["Conflict", "Evidence", "Resolution Status"],
+  "allOf": [
+    { "$ref": "urn:ec:aidf:schema:knowledge:record:1" },
+    {
+      "required": ["conflictingRecords", "resolutionStatus"],
+      "properties": {
+        "schemaId": { "const": "urn:ec:aidf:schema:onboarding:contradiction:1" },
+        "recordKind": { "const": "contradiction" },
+        "authorityStatus": { "const": "disputed" },
+        "conflictingRecords": {
+          "type": "array",
+          "minItems": 2,
+          "uniqueItems": true,
+          "items": { "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/artifactReference" }
+        },
+        "resolutionStatus": { "enum": ["unresolved", "resolved"] },
+        "resolution": { "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/artifactReference" }
+      }
+    },
+    {
+      "if": {
+        "properties": { "resolutionStatus": { "const": "resolved" } },
+        "required": ["resolutionStatus"]
+      },
+      "then": {
+        "properties": { "resolution": true },
+        "required": ["resolution"]
+      }
+    }
+  ],
+  "unevaluatedProperties": false
+}

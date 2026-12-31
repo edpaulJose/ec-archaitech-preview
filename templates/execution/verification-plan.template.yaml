@@ -1,0 +1,15 @@
+schemaId: urn:ec:aidf:schema:execution:verification-plan:1
+schemaVersion: 1
+id: {{ template.verification-plan-id }}
+revision: 1
+lifecycleStatus: draft
+authorityStatus: unverified
+provenance: { origin: human-input, sourceReferences: [{ id: {{ template.task-id }}, revision: 1 }] }
+task: { id: {{ template.task-id }}, revision: 1 }
+checks:
+  - id: template-check
+    criterion: template-criterion
+    type: test
+    purpose: "{{ template.verification-requirement }}"
+    expectedOutcome: "{{ template.expected-outcome }}"
+    evidenceRequirement: independently-executed

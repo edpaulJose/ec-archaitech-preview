@@ -1,0 +1,16 @@
+schemaId: urn:ec:aidf:schema:skill:reference-index:1
+schemaVersion: 1
+id: implementation-references
+revision: 1
+lifecycleStatus: active
+authorityStatus: unverified
+provenance: { origin: human-input, sourceReferences: [skills/implementation/manifest.yaml] }
+skill: { id: implementation, revision: 1 }
+recursiveExpansion: false
+references:
+  - id: scope-control
+    path: skills/implementation/references/core/scope-control.md
+    tier: core
+    summary: Approval matching, minimal change, and escalation rules.
+    selectionConditions: [Always load when applying Implementation.]
+    dependsOn: []

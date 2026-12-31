@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ec:aidf:schema:prompt:composition-profile:1",
+  "title": "Prompt composition and precedence profile",
+  "type": "object",
+  "allOf": [
+    { "$ref": "urn:ec:aidf:schema:common:artifact-envelope:1" },
+    {
+      "required": ["externalProviderHierarchy", "airchitectOrder", "governanceExactlyOnce", "conflictPolicy", "deduplicate", "planningSafeRecovery", "executionFailClosed"],
+      "properties": {
+        "schemaId": { "const": "urn:ec:aidf:schema:prompt:composition-profile:1" },
+        "externalProviderHierarchy": { "const": "provider-system-developer-safety-platform-precedes-airchitect" },
+        "airchitectOrder": {
+          "type": "array", "minItems": 9, "maxItems": 9,
+          "prefixItems": [
+            { "const": "governance" }, { "const": "authorization" },
+            { "const": "task" }, { "const": "approved-decisions" },
+            { "const": "skill" }, { "const": "prompt-instruction" },
+            { "const": "context-knowledge-data" }, { "const": "tool-output" },
+            { "const": "output-requirements" }
+          ],
+          "items": false
+        },
+        "governanceExactlyOnce": { "const": true },
+        "conflictPolicy": { "const": "fail-closed" },
+        "deduplicate": { "const": true },
+        "planningSafeRecovery": { "const": true },
+        "executionFailClosed": { "const": true }
+      }
+    }
+  ],
+  "unevaluatedProperties": false
+}

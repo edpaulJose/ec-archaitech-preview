@@ -1,0 +1,14 @@
+schemaId: urn:ec:aidf:schema:security:mcp-server-config:1
+schemaVersion: 1
+id: unscoped-mcp
+revision: 1
+lifecycleStatus: draft
+authorityStatus: unverified
+provenance:
+  origin: human-input
+  sourceReferences:
+    - .aidf/mcp/example.yaml
+transport:
+  kind: stdio
+  command: example-mcp-server
+permissionScopes: []

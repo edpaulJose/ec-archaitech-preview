@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ec:aidf:schema:knowledge:maintenance:1",
+  "title": "Knowledge maintenance policy",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["mode", "updatePolicy"],
+  "properties": {
+    "mode": { "enum": ["human-maintained", "agent-maintained", "shared-maintenance"] },
+    "updatePolicy": { "enum": ["propose-only", "human-review-required", "agent-update-allowed"] }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": { "mode": { "const": "human-maintained" } },
+        "required": ["mode"]
+      },
+      "then": {
+        "properties": { "updatePolicy": { "const": "propose-only" } }
+      }
+    },
+    {
+      "if": {
+        "properties": { "mode": { "const": "shared-maintenance" } },
+        "required": ["mode"]
+      },
+      "then": {
+        "properties": { "updatePolicy": { "const": "human-review-required" } }
+      }
+    }
+  ]
+}

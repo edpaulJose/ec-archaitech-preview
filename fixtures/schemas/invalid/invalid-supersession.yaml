@@ -1,0 +1,24 @@
+schemaId: urn:ec:aidf:schema:project:config:1
+schemaVersion: 1
+id: invalid-supersession
+revision: 2
+lifecycleStatus: superseded
+authorityStatus: unverified
+provenance:
+  origin: human-input
+  sourceReferences:
+    - README.md
+supersession:
+  previous:
+    id: invalid-supersession
+    revision: 1
+project:
+  name: Invalid Supersession
+  repositoryRoot: "."
+paths:
+  knowledge: .aidf/knowledge
+  decisions: .aidf/decisions
+  milestones: .aidf/milestones
+  contextManifests: .aidf/context
+security:
+  agentEnvironmentContract: .aidf/agent-environment.yaml

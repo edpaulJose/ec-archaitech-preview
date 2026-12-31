@@ -1,0 +1,16 @@
+schemaId: urn:ec:aidf:schema:onboarding:manifest:1
+schemaVersion: 1
+id: false-full-coverage
+revision: 1
+lifecycleStatus: draft
+authorityStatus: unverified
+provenance:
+  origin: source-inspection
+  sourceReferences: [src/refunds]
+repositoryRevision: abc123
+inspectedScope: { kind: feature, id: refunds }
+includedRoots: [src/refunds]
+excludedScope: []
+coverage: complete
+unexploredScope: [src/admin]
+unansweredQuestions: [What is outside the inspected feature?]

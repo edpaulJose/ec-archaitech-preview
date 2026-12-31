@@ -1,0 +1,16 @@
+schemaId: urn:ec:aidf:schema:execution:transition-event:1
+schemaVersion: 1
+eventId: retry-resumed
+streamId: example-execution-stream
+sequence: 4
+recordedAt: 2026-11-02T08:03:00Z
+actor: { type: agent, id: example-agent }
+eventType: execution-retried
+task: { id: retry-task, revision: 1 }
+approval: { id: retry-approval, revision: 1 }
+provenance: { origin: source-inspection, sourceReferences: [{ id: retry-blocked, revision: 1 }] }
+transition: { from: blocked, to: in-progress, reason: Environment recovered with unchanged scope. }
+retry:
+  scopeUnchanged: true
+  authorizationStillValid: true
+  priorAttempt: { id: retry-started, revision: 1 }

@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ec:aidf:schema:knowledge:domain:1",
+  "title": "Domain knowledge",
+  "type": "object",
+  "x-aidf-required-sections": ["Purpose", "Boundaries", "Vocabulary"],
+  "allOf": [
+    { "$ref": "urn:ec:aidf:schema:knowledge:record:1" },
+    {
+      "properties": {
+        "schemaId": { "const": "urn:ec:aidf:schema:knowledge:domain:1" },
+        "recordKind": { "const": "domain" },
+        "featureReferences": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/artifactReference" }
+        }
+      }
+    }
+  ],
+  "unevaluatedProperties": false
+}

@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ec:aidf:schema:project:config:1",
+  "title": "AIDF project configuration",
+  "type": "object",
+  "allOf": [
+    { "$ref": "urn:ec:aidf:schema:common:artifact-envelope:1" },
+    {
+      "type": "object",
+      "required": ["project", "paths", "security"],
+      "properties": {
+        "schemaId": { "const": "urn:ec:aidf:schema:project:config:1" },
+        "project": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["name", "repositoryRoot"],
+          "properties": {
+            "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+            "repositoryRoot": { "const": "." }
+          }
+        },
+        "paths": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["knowledge", "decisions", "milestones", "contextManifests"],
+          "properties": {
+            "knowledge": {
+              "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/repositoryRelativePath"
+            },
+            "decisions": {
+              "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/repositoryRelativePath"
+            },
+            "milestones": {
+              "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/repositoryRelativePath"
+            },
+            "contextManifests": {
+              "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/repositoryRelativePath"
+            }
+          }
+        },
+        "security": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["agentEnvironmentContract"],
+          "properties": {
+            "agentEnvironmentContract": {
+              "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/repositoryRelativePath"
+            },
+            "mcpServerConfigs": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/repositoryRelativePath"
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "unevaluatedProperties": false
+}

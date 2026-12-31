@@ -1,0 +1,48 @@
+schemaId: urn:ec:aidf:schema:skill:manifest:1
+schemaVersion: 1
+id: task-planning
+revision: 1
+lifecycleStatus: active
+authorityStatus: unverified
+provenance: { origin: human-input, sourceReferences: [docs/reference/execution-contracts.md] }
+title: Task Planning
+summary: Produce a bounded proposed task revision and evidence-oriented acceptance criteria.
+category: planning
+workflowDepths:
+  lightweight: Define one narrow objective, direct dependencies, criteria, and minimal relevant checks.
+  comprehensive: Resolve cross-cutting dependencies, material-change fields, risks, and a multi-part verification plan.
+  selectionFactors: [scope, risk, approved-requirements, cross-cutting-impact, security-impact]
+selection:
+  triggers: [A confirmed objective needs a proposed executable task contract.]
+  nonTriggers: [An exact approved task already defines the unchanged work.]
+  riskSignals: [Sensitive operations, multiple domains, architecture or product uncertainty.]
+preconditions:
+  contextManifestRequired: true
+  validApprovalRequired: false
+  activeExecutionRequired: false
+  conditions: [Objective and unresolved business questions are distinguished.]
+inputs:
+  - { name: objective, artifactKind: human-objective, required: true, representation: full, reason: Establish intended outcome. }
+  - { name: context-manifest, artifactKind: context-manifest, required: true, representation: full, reason: Bound planning context. }
+outputs:
+  - { name: proposed-task, artifactKind: execution-task, required: true, representation: full, reason: Request exact human approval., authorityCeiling: unverified }
+  - { name: verification-plan, artifactKind: verification-plan, required: true, representation: full, reason: Map evidence to criteria., authorityCeiling: unverified }
+context: { hierarchy: [project, domain, feature, task], dependencyExpansion: declared-only, unrestrictedLoading: false, inclusionReasonsRequired: true }
+permissions:
+  requiredOperations: [read-files]
+  prohibitedOperations: [modify-files, delete-files, install-approved-dependencies, git-commit, git-push, publish, deploy]
+  requiredCapabilities: [task-contract-authoring]
+approvalPolicy: planning-read-only
+verification: [Scope and exclusions are explicit, and each criterion has a feasible evidence path.]
+failure:
+  - { condition: Business intent is ambiguous., disposition: request-clarification }
+  - { condition: Proposed work exceeds the objective., disposition: stop-without-modification }
+composition:
+  mandatory: []
+  optional: []
+  conditional:
+    - { skill: { id: context-discovery, revision: 1 }, relationship: may-follow, when: "Context is missing, stale, disputed, or incomplete." }
+    - { skill: { id: architecture-decision, revision: 1 }, relationship: may-follow, when: "Planning exposes a significant unresolved technical choice." }
+    - { skill: { id: ui-ux-product-design, revision: 1 }, relationship: may-follow, when: "Approved requirements include material user-interface or interaction work." }
+instructionDocument: skills/task-planning/SKILL.md
+referenceIndex: skills/task-planning/references/index.yaml

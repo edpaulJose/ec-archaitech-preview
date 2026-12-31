@@ -1,0 +1,15 @@
+schemaId: urn:ec:aidf:schema:execution:verification-plan:1
+schemaVersion: 1
+id: retry-verification-plan
+revision: 1
+lifecycleStatus: active
+authorityStatus: unverified
+provenance: { origin: human-input, sourceReferences: [{ id: retry-task, revision: 1 }] }
+task: { id: retry-task, revision: 1 }
+checks:
+  - id: documentation-check
+    criterion: retry-criterion
+    type: inspection
+    purpose: Confirm documentation consistency.
+    expectedOutcome: Documentation references resolve.
+    evidenceRequirement: independently-executed

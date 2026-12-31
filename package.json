@@ -1,0 +1,26 @@
+{
+  "name": "@ec/aidf-root",
+  "version": "0.0.0",
+  "private": true,
+  "description": "EC AI Development Framework monorepo",
+  "type": "module",
+  "packageManager": "pnpm@12.16.1",
+  "engines": {
+    "node": ">=26.13.0 <27",
+    "pnpm": "12.16.1"
+  },
+  "scripts": {
+    "build": "pnpm --recursive --if-present build",
+    "typecheck": "pnpm --recursive --if-present typecheck",
+    "test": "pnpm --recursive --if-present test",
+    "validate:schemas": "pnpm --filter @ec/aidf-config test",
+    "check": "pnpm run typecheck && pnpm run test",
+    "validate:foundation": "pnpm run check && node scripts/foundation-audit.mjs",
+    "ec": "node apps/local-workspace/src/cli.mjs",
+    "pack:local": "node scripts/pack-local-distribution.mjs",
+    "test:distribution": "node --test scripts/test-local-distribution.mjs"
+  },
+  "devDependencies": {
+    "typescript": "7.0.2"
+  }
+}

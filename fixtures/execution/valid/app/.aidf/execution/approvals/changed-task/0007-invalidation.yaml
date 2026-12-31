@@ -1,0 +1,21 @@
+schemaId: urn:ec:aidf:schema:execution:approval-invalidation-event:1
+schemaVersion: 1
+eventId: change-approval-invalidated
+streamId: example-execution-stream
+sequence: 7
+recordedAt: 2026-11-02T09:01:00Z
+actor:
+  type: human
+  id: project-owner
+  identityReference: { provider: local-review, subjectReference: owner-reference }
+eventType: approval-invalidated
+task: { id: changed-task, revision: 1 }
+approval: { id: change-approval, revision: 1 }
+replacementTask: { id: changed-task, revision: 2 }
+provenance: { origin: human-input, sourceReferences: [{ id: changed-task, revision: 2 }] }
+reason: task-revised
+changedFields: [scope, contextManifest]
+affectedKnowledge: [{ id: execution-knowledge, revision: 1 }]
+failClosed: true
+resultingState: cancelled
+rationale: Material revision requires fresh approval before further execution.

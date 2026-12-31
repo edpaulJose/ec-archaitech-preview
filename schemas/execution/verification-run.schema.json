@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ec:aidf:schema:execution:verification-run:1",
+  "title": "Executed task verification",
+  "type": "object",
+  "allOf": [
+    { "$ref": "urn:ec:aidf:schema:common:artifact-envelope:1" },
+    {
+      "required": ["task", "approval", "plan", "contextManifest", "executor", "startedAt", "finishedAt", "checks", "knownFailures", "blockers", "residualRisks"],
+      "properties": {
+        "schemaId": { "const": "urn:ec:aidf:schema:execution:verification-run:1" },
+        "task": { "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/artifactReference" },
+        "approval": { "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/artifactReference" },
+        "plan": { "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/artifactReference" },
+        "contextManifest": { "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/artifactReference" },
+        "executor": { "$ref": "urn:ec:aidf:schema:execution:actor-reference:1" },
+        "startedAt": { "type": "string", "format": "date-time" },
+        "finishedAt": { "type": "string", "format": "date-time" },
+        "checks": {
+          "type": "array", "minItems": 1,
+          "items": {
+            "type": "object", "additionalProperties": false,
+            "required": ["check", "criterion", "outcome", "evidenceClassification", "redactedCommand", "redactionApplied", "evidence"],
+            "properties": {
+              "check": { "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/artifactId" },
+              "criterion": { "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/artifactId" },
+              "outcome": { "enum": ["passed", "failed", "blocked", "skipped"] },
+              "evidenceClassification": { "enum": ["agent-reported", "independently-executed", "human-observed"] },
+              "redactedCommand": { "type": "string", "minLength": 1, "maxLength": 2000 },
+              "redactionApplied": { "type": "boolean" },
+              "exitCode": { "type": "integer" },
+              "evidence": { "type": "array", "minItems": 1, "items": { "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/artifactReference" } }
+            }
+          }
+        },
+        "knownFailures": { "type": "array", "items": { "type": "string", "minLength": 1, "maxLength": 2000 } },
+        "blockers": { "type": "array", "items": { "type": "string", "minLength": 1, "maxLength": 2000 } },
+        "residualRisks": { "type": "array", "items": { "type": "string", "minLength": 1, "maxLength": 2000 } }
+      }
+    }
+  ],
+  "unevaluatedProperties": false
+}

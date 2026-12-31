@@ -1,0 +1,14 @@
+schemaId: urn:ec:aidf:schema:execution:task-state:1
+schemaVersion: 1
+id: invalid-active-state
+revision: 1
+task: { id: retry-task, revision: 1 }
+lifecycleState: in-progress
+approvalValidity: invalid
+approval: { id: retry-approval, revision: 1 }
+activeExecution:
+  owner: { type: agent, id: example-agent }
+  approval: { id: retry-approval, revision: 1 }
+  startedAt: 2026-11-02T10:00:00Z
+throughEvent: { id: retry-started, revision: 1 }
+recordedAt: 2026-11-02T10:00:00Z

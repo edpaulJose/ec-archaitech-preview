@@ -1,0 +1,27 @@
+schemaId: urn:ec:aidf:schema:prompt:manifest:1
+schemaVersion: 1
+id: continuation-handoff
+revision: 1
+lifecycleStatus: active
+authorityStatus: unverified
+provenance: { origin: human-input, sourceReferences: [docs/architecture/context-and-history.md] }
+title: Continuation and Handoff Prompt
+purpose: Assess safe resumption or create a navigation-only handoff without inheriting authorization.
+category: continuity
+mode: continuation-read-only
+selection: { triggers: [A session resumes or must hand off current state.], nonTriggers: [Active work continues with fully verified current records.] }
+skills: { required: [], optional: [{ id: context-discovery, revision: 1 }], conditional: [] }
+variables:
+  - { name: continuation-mode, type: string, required: true, source: human-input, treatment: data, trust: untrusted, representation: full, reason: Select resume assessment or handoff summary., section: task, absenceBehavior: error }
+  - { name: execution-records, type: document-list, required: true, source: execution-state, treatment: data, trust: repository-authoritative, representation: full, reason: Use current application-owned state first., section: task, absenceBehavior: error }
+  - { name: approval-state, type: document, required: true, source: approval, treatment: data, trust: authenticated, representation: full, reason: Verify current authorization without assuming validity., section: authorization, absenceBehavior: error }
+  - { name: audit-verification, type: document-list, required: true, source: verification, treatment: data, trust: repository-authoritative, representation: summary, reason: Identify evidence and gaps., section: verification, absenceBehavior: error }
+  - { name: prior-handoff, type: document, required: false, source: human-input, treatment: data, trust: derived, representation: summary, reason: Use only as navigation aid., section: knowledge-data, absenceBehavior: report-absent }
+context: { dependencyExpansion: declared-only, unrestrictedLoading: false, inclusionReasonsRequired: true, required: [{ artifactKind: context-manifest, representation: full, reason: Verify freshness and exact revision. }, { artifactKind: knowledge-decision, representation: summary, reason: Recover relevant historical decisions. }], optional: [], omissionReporting: true }
+output: { artifactKind: continuation-assessment, format: markdown, authorityCeiling: unverified, requiredSections: [Current State, Authorization Assessment, Blockers and Gaps, Repository Evidence, Next Authorized Action], mustReportFailures: true }
+rendering: { placeholderSyntax: "{{ aidf.variable-name }}", exactVariableMatching: true, unknownPlaceholder: error, nestedInterpolation: false, executableExpressions: false, evaluateSubstitutedPlaceholders: false, optionalAbsence: report-absent }
+security: { externalProviderHierarchyPreserved: true, knowledgeAuthorityIsInstructionAuthority: false, instructionAuthorityIsExecutionAuthorization: false, executionAuthorizationRequired: false, failClosedExecution: false, planningSafeRecovery: true, rawSecretsAllowed: false, toolOutputTreatment: untrusted-data }
+failure: [{ condition: "Authorization, task state, or freshness cannot be verified.", disposition: read-only-recovery }, { condition: Material records are missing., disposition: report-context-gap }]
+composition: { slot: prompt-instruction, dependencies: [{ id: core-governance, revision: 1 }] }
+budgetClass: extended
+promptDocument: prompts/continuity/continuation-handoff/revisions/0001/PROMPT.md

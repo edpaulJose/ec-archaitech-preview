@@ -1,0 +1,12 @@
+schemaId: urn:ec:aidf:schema:execution:audit-index:1
+schemaVersion: 1
+id: illustrative-service-hub-audit
+revision: 1
+lifecycleStatus: active
+authorityStatus: unverified
+provenance: { origin: source-inspection, sourceReferences: [.aidf/execution] }
+streamId: illustrative-service-hub-stream
+lastSequence: 2
+events:
+  - { sequence: 1, event: { id: illustrative-request-approval, revision: 1 }, eventType: task-approved, path: .aidf/execution/approvals/request-intake/0001-approval.yaml }
+  - { sequence: 2, event: { id: illustrative-request-completion, revision: 1 }, eventType: completion-decided, path: .aidf/execution/completion/request-intake/0002-completion.yaml }

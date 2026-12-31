@@ -1,0 +1,26 @@
+schemaId: urn:ec:aidf:schema:execution:verification-run:1
+schemaVersion: 1
+id: retry-verification-run
+revision: 1
+lifecycleStatus: active
+authorityStatus: unverified
+provenance: { origin: source-inspection, sourceReferences: [{ id: retry-verification-plan, revision: 1 }] }
+task: { id: retry-task, revision: 1 }
+approval: { id: retry-approval, revision: 1 }
+plan: { id: retry-verification-plan, revision: 1 }
+contextManifest: { id: retry-context, revision: 1 }
+executor: { type: service, id: independent-checker }
+startedAt: 2026-11-02T08:04:00Z
+finishedAt: 2026-11-02T08:05:00Z
+checks:
+  - check: documentation-check
+    criterion: retry-criterion
+    outcome: passed
+    evidenceClassification: independently-executed
+    redactedCommand: documentation-link-check
+    redactionApplied: true
+    exitCode: 0
+    evidence: [{ id: documentation-evidence, revision: 1 }]
+knownFailures: []
+blockers: []
+residualRisks: [Runtime enforcement remains deferred.]

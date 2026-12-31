@@ -1,0 +1,5 @@
+---
+schemaId: [invalid
+---
+
+# Malformed frontmatter

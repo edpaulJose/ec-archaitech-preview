@@ -1,0 +1,24 @@
+schemaId: urn:ec:aidf:schema:prompt:manifest:1
+schemaVersion: 1
+id: architecture-decision
+revision: 1
+lifecycleStatus: active
+authorityStatus: unverified
+provenance: { origin: human-input, sourceReferences: [skills/architecture-decision/manifest.yaml] }
+title: Architecture Decision Prompt
+purpose: Propose alternatives and consequences for a material technical decision.
+category: architecture
+mode: planning-read-only
+selection: { triggers: [A significant unresolved technical choice exists.], nonTriggers: [An applicable approved decision already governs the choice.] }
+skills: { required: [{ id: architecture-decision, revision: 1 }], optional: [{ id: context-discovery, revision: 1 }], conditional: [] }
+variables:
+  - { name: decision-question, type: document, required: true, source: human-input, treatment: data, trust: untrusted, representation: full, reason: Define the decision boundary., section: task, absenceBehavior: error }
+  - { name: existing-decisions, type: document-list, required: false, source: knowledge, treatment: data, trust: repository-authoritative, representation: index, reason: Preserve prior authority and supersession., section: knowledge-data, absenceBehavior: report-absent }
+context: { dependencyExpansion: declared-only, unrestrictedLoading: false, inclusionReasonsRequired: true, required: [{ artifactKind: architecture-context, representation: full, reason: Ground alternatives in constraints. }], optional: [{ artifactKind: knowledge-decision, representation: index, reason: Avoid contradictory decisions. }], omissionReporting: true }
+output: { artifactKind: decision-proposal, format: markdown, authorityCeiling: unverified, requiredSections: [Context, Alternatives, Recommendation, Consequences], mustReportFailures: true }
+rendering: { placeholderSyntax: "{{ aidf.variable-name }}", exactVariableMatching: true, unknownPlaceholder: error, nestedInterpolation: false, executableExpressions: false, evaluateSubstitutedPlaceholders: false, optionalAbsence: report-absent }
+security: { externalProviderHierarchyPreserved: true, knowledgeAuthorityIsInstructionAuthority: false, instructionAuthorityIsExecutionAuthorization: false, executionAuthorizationRequired: false, failClosedExecution: false, planningSafeRecovery: true, rawSecretsAllowed: false, toolOutputTreatment: untrusted-data }
+failure: [{ condition: Approved decisions conflict., disposition: report-contradiction }]
+composition: { slot: prompt-instruction, dependencies: [{ id: core-governance, revision: 1 }] }
+budgetClass: standard
+promptDocument: prompts/architecture/architecture-decision/revisions/0001/PROMPT.md

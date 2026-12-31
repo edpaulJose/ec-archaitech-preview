@@ -1,0 +1,25 @@
+schemaId: urn:ec:aidf:schema:execution:verification-run:1
+schemaVersion: 1
+id: request-intake-verification-run
+revision: 1
+lifecycleStatus: active
+authorityStatus: unverified
+provenance: { origin: source-inspection, sourceReferences: [{ id: request-intake-verification-plan, revision: 1 }] }
+task: { id: request-intake-task, revision: 1 }
+approval: { id: illustrative-request-approval, revision: 1 }
+plan: { id: request-intake-verification-plan, revision: 1 }
+contextManifest: { id: request-intake-context, revision: 1 }
+executor: { type: human, id: fictional-reviewer, identityReference: { provider: illustrative-review, subjectReference: fictional-reviewer-subject } }
+startedAt: 2030-01-15T10:00:00Z
+finishedAt: 2030-01-15T10:10:00Z
+checks:
+  - check: request-form-check
+    criterion: request-form-criterion
+    outcome: passed
+    evidenceClassification: human-observed
+    redactedCommand: illustrative-manual-review
+    redactionApplied: true
+    evidence: [{ id: request-form-evidence, revision: 1 }]
+knownFailures: []
+blockers: []
+residualRisks: [No browser automation was executed; this is illustrative evidence.]

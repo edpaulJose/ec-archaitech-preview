@@ -1,0 +1,24 @@
+schemaId: urn:ec:aidf:schema:prompt:manifest:1
+schemaVersion: 1
+id: escalation-reporting
+revision: 1
+lifecycleStatus: active
+authorityStatus: unverified
+provenance: { origin: human-input, sourceReferences: [docs/reference/approval-and-retry-contracts.md] }
+title: Escalation Reporting Prompt
+purpose: Report blockers, contradictions, invalidation, and approval needs without modifying sources.
+category: escalation
+mode: escalation-read-only
+selection: { triggers: [A blocker, contradiction, invalidation, or approval gap prevents safe progress.], nonTriggers: [Work can continue safely within valid authorization.] }
+skills: { required: [], optional: [{ id: context-discovery, revision: 1 }], conditional: [] }
+variables:
+  - { name: escalation-condition, type: document, required: true, source: execution-state, treatment: data, trust: derived, representation: full, reason: Describe the blocking condition and provenance., section: task, absenceBehavior: error }
+  - { name: affected-records, type: artifact-reference-list, required: true, source: context, treatment: reference, trust: repository-authoritative, representation: reference-only, reason: Identify exact affected revisions., section: context, absenceBehavior: error }
+context: { dependencyExpansion: declared-only, unrestrictedLoading: false, inclusionReasonsRequired: true, required: [], optional: [], omissionReporting: true }
+output: { artifactKind: escalation-report, format: markdown, authorityCeiling: unverified, requiredSections: [Condition, Evidence, Impact, Required Human Action, Safe Interim State], mustReportFailures: true }
+rendering: { placeholderSyntax: "{{ aidf.variable-name }}", exactVariableMatching: true, unknownPlaceholder: error, nestedInterpolation: false, executableExpressions: false, evaluateSubstitutedPlaceholders: false, optionalAbsence: report-absent }
+security: { externalProviderHierarchyPreserved: true, knowledgeAuthorityIsInstructionAuthority: false, instructionAuthorityIsExecutionAuthorization: false, executionAuthorizationRequired: false, failClosedExecution: false, planningSafeRecovery: true, rawSecretsAllowed: false, toolOutputTreatment: untrusted-data }
+failure: [{ condition: Condition cannot be verified., disposition: request-clarification }]
+composition: { slot: prompt-instruction, dependencies: [{ id: core-governance, revision: 1 }] }
+budgetClass: compact
+promptDocument: prompts/escalation/escalation-reporting/revisions/0001/PROMPT.md

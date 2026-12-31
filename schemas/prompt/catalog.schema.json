@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ec:aidf:schema:prompt:catalog:1",
+  "title": "Canonical prompt revision catalog",
+  "type": "object",
+  "allOf": [
+    { "$ref": "urn:ec:aidf:schema:common:artifact-envelope:1" },
+    {
+      "required": ["prompts"],
+      "properties": {
+        "schemaId": { "const": "urn:ec:aidf:schema:prompt:catalog:1" },
+        "prompts": {
+          "type": "array", "minItems": 1,
+          "items": {
+            "type": "object", "additionalProperties": false,
+            "required": ["id", "currentRevision", "revisions"],
+            "properties": {
+              "id": { "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/artifactId" },
+              "currentRevision": { "type": "integer", "minimum": 1 },
+              "revisions": {
+                "type": "array", "minItems": 1,
+                "items": {
+                  "type": "object", "additionalProperties": false, "required": ["revision", "manifest", "document"],
+                  "properties": {
+                    "revision": { "type": "integer", "minimum": 1 },
+                    "manifest": { "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/repositoryRelativePath" },
+                    "document": { "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/repositoryRelativePath" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "unevaluatedProperties": false
+}

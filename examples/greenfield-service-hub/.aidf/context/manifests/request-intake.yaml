@@ -1,0 +1,20 @@
+schemaId: urn:ec:aidf:schema:context:manifest:1
+schemaVersion: 1
+id: request-intake-context
+revision: 1
+lifecycleStatus: active
+authorityStatus: unverified
+provenance: { origin: human-input, sourceReferences: [.aidf/knowledge/project/request-requirement.md] }
+task: { id: request-intake-task, revision: 1 }
+scope:
+  project: { id: service-hub-project, revision: 1 }
+  domains: [{ id: support-domain, revision: 1 }]
+  features: [{ id: request-intake-feature, revision: 1 }]
+dependencyExpansion: declared-only
+required:
+  - { record: { id: request-intake-requirement, revision: 1 }, representation: full, reason: Defines product intent. }
+  - { record: { id: service-hub-design-system, revision: 1 }, representation: full, reason: Preserves existing design conventions. }
+indexes: []
+excluded: [{ record: { id: resolution-workflow, revision: 1 }, reason: Outside request-intake scope. }]
+knownUnresolved: []
+knownDisputed: []

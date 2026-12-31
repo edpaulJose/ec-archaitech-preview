@@ -1,0 +1,16 @@
+schemaId: urn:ec:aidf:schema:skill:reference-index:1
+schemaVersion: 1
+id: architecture-decision-references
+revision: 1
+lifecycleStatus: active
+authorityStatus: unverified
+provenance: { origin: human-input, sourceReferences: [skills/architecture-decision/manifest.yaml] }
+skill: { id: architecture-decision, revision: 1 }
+recursiveExpansion: false
+references:
+  - id: decision-quality
+    path: skills/architecture-decision/references/core/decision-quality.md
+    tier: core
+    summary: Evidence, alternatives, consequences, and authority boundaries.
+    selectionConditions: [Always load when applying Architecture Decision.]
+    dependsOn: []

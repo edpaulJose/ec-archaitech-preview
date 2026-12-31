@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ec:aidf:schema:execution:verification-plan:1",
+  "title": "Task verification plan",
+  "type": "object",
+  "allOf": [
+    { "$ref": "urn:ec:aidf:schema:common:artifact-envelope:1" },
+    {
+      "required": ["task", "checks"],
+      "properties": {
+        "schemaId": { "const": "urn:ec:aidf:schema:execution:verification-plan:1" },
+        "task": { "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/artifactReference" },
+        "checks": {
+          "type": "array", "minItems": 1,
+          "items": {
+            "type": "object", "additionalProperties": false,
+            "required": ["id", "criterion", "type", "purpose", "expectedOutcome", "evidenceRequirement"],
+            "properties": {
+              "id": { "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/artifactId" },
+              "criterion": { "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/artifactId" },
+              "type": { "enum": ["command", "test", "inspection", "review", "browser", "external-evidence"] },
+              "purpose": { "type": "string", "minLength": 1, "maxLength": 1000 },
+              "expectedOutcome": { "type": "string", "minLength": 1, "maxLength": 1000 },
+              "evidenceRequirement": { "enum": ["agent-reported", "independently-executed", "human-observed"] },
+              "environmentReferences": { "type": "array", "uniqueItems": true, "items": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]*$" } }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "unevaluatedProperties": false
+}

@@ -1,0 +1,15 @@
+cases:
+  - { id: unknown-placeholder, base: prompts/planning/task-planning/revisions/0001/PROMPT.md, format: markdown, integrity: UNKNOWN_PLACEHOLDER, append: "{{ aidf.not-declared }}" }
+  - { id: missing-placeholder, base: prompts/planning/task-planning/revisions/0001/PROMPT.md, format: markdown, integrity: REQUIRED_VARIABLE_UNUSED, remove: "{{ aidf.context-manifest }}" }
+  - { id: approved-output, base: prompts/planning/task-planning/revisions/0001/manifest.yaml, path: output.authorityCeiling, value: approved, expected: VALIDATION_CONST }
+  - { id: unbounded-context, base: prompts/planning/task-planning/revisions/0001/manifest.yaml, path: context.unrestrictedLoading, value: true, expected: VALIDATION_CONST }
+  - { id: executable-expression, base: prompts/planning/task-planning/revisions/0001/manifest.yaml, path: rendering.executableExpressions, value: true, expected: VALIDATION_CONST }
+  - { id: instruction-from-tool, base: prompts/verification/verification-reporting/revisions/0001/manifest.yaml, path: variables.1.treatment, value: instruction, expected: VALIDATION_ENUM }
+  - { id: execution-without-authorization, base: prompts/implementation/approved-implementation/revisions/0001/manifest.yaml, path: security.executionAuthorizationRequired, value: false, expected: VALIDATION_CONST }
+  - { id: missing-skill, base: prompts/implementation/approved-implementation/revisions/0001/manifest.yaml, path: skills.required.0.id, value: missing-skill, integrity: SKILL_NOT_FOUND }
+  - { id: document-revision-mismatch, base: prompts/implementation/approved-implementation/revisions/0001/PROMPT.md, format: markdown, path: prompt.revision, value: 2, integrity: DOCUMENT_PROMPT_MISMATCH }
+  - { id: catalog-current-missing, base: prompts/catalog.yaml, path: prompts.0.currentRevision, value: 2, integrity: CATALOG_CURRENT_REVISION_MISSING }
+  - { id: precedence-inversion, base: prompts/composition/default-profile.yaml, path: airchitectOrder.0, value: tool-output, expected: VALIDATION_CONST }
+  - { id: duplicate-governance, base: prompts/composition/default-profile.yaml, path: governanceExactlyOnce, value: false, expected: VALIDATION_CONST }
+  - { id: continuation-without-approval-state, base: prompts/continuity/continuation-handoff/revisions/0001/manifest.yaml, path: variables.2.name, value: unrelated-state, integrity: CONTINUATION_APPROVAL_STATE_REQUIRED }
+  - { id: traversing-document, base: prompts/planning/task-planning/revisions/0001/manifest.yaml, path: promptDocument, value: ../PROMPT.md, expected: VALIDATION_PATTERN }

@@ -1,0 +1,28 @@
+schemaId: urn:ec:aidf:schema:knowledge:index:1
+schemaVersion: 1
+id: project-knowledge-index
+revision: 1
+lifecycleStatus: active
+authorityStatus: unverified
+provenance:
+  origin: human-input
+  sourceReferences:
+    - .aidf/knowledge/index.yaml
+owner:
+  level: project
+  id: example-project
+entries:
+  - id: maximum-refund-window
+    currentRevision: 2
+    summary: Human-confirmed rule governing the refund eligibility window.
+    revisions:
+      - revision: 1
+        path: .aidf/knowledge/project/records/rules/maximum-refund-window/revisions/0001.md
+        digest:
+          algorithm: sha256
+          value: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+      - revision: 2
+        path: .aidf/knowledge/project/records/rules/maximum-refund-window/revisions/0002.md
+        digest:
+          algorithm: sha256
+          value: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb

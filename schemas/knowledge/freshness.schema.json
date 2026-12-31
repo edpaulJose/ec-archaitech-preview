@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ec:aidf:schema:knowledge:freshness:1",
+  "title": "Knowledge freshness metadata",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["status", "verifiedAgainst", "reviewTriggers"],
+  "properties": {
+    "status": { "enum": ["current", "stale", "unknown", "disputed"] },
+    "assessedAt": { "type": "string", "format": "date-time" },
+    "verifiedAgainst": {
+      "type": "array",
+      "items": { "$ref": "urn:ec:aidf:schema:knowledge:source-reference:1" }
+    },
+    "reviewTriggers": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "enum": ["source-change", "dependency-change", "related-decision", "manual-review"] }
+    }
+  }
+}

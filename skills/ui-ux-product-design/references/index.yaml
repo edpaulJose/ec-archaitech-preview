@@ -1,0 +1,52 @@
+schemaId: urn:ec:aidf:schema:skill:reference-index:1
+schemaVersion: 1
+id: ui-ux-product-design-references
+revision: 1
+lifecycleStatus: active
+authorityStatus: unverified
+provenance: { origin: human-input, sourceReferences: [skills/ui-ux-product-design/manifest.yaml] }
+skill: { id: ui-ux-product-design, revision: 1 }
+recursiveExpansion: false
+references:
+  - id: product-understanding
+    path: skills/ui-ux-product-design/references/core/product-understanding.md
+    tier: core
+    summary: User goals, journeys, business constraints, and information architecture.
+    selectionConditions: [Always load when applying UI/UX Product Design.]
+    dependsOn: []
+  - id: design-quality
+    path: skills/ui-ux-product-design/references/core/design-quality.md
+    tier: core
+    summary: Measurable and judgment-based interface quality criteria.
+    selectionConditions: [Always load when applying UI/UX Product Design.]
+    dependsOn: [product-understanding]
+  - id: existing-design-system
+    path: skills/ui-ux-product-design/references/conditional/existing-design-system.md
+    tier: conditional
+    summary: Preserve and extend established tokens, components, and conventions.
+    selectionConditions: [Load when an established design system or UI convention exists.]
+    dependsOn: [product-understanding]
+  - id: new-design-foundations
+    path: skills/ui-ux-product-design/references/conditional/new-design-foundations.md
+    tier: conditional
+    summary: Propose minimal foundations for applications without established conventions.
+    selectionConditions: [Load only when no established design foundation exists.]
+    dependsOn: [product-understanding]
+  - id: responsive-accessible-design
+    path: skills/ui-ux-product-design/references/conditional/responsive-accessible-design.md
+    tier: conditional
+    summary: Define applicable responsive and accessibility requirements.
+    selectionConditions: [Load when responsive or accessibility impact is in approved scope.]
+    dependsOn: [design-quality]
+  - id: interaction-states
+    path: skills/ui-ux-product-design/references/conditional/interaction-states.md
+    tier: conditional
+    summary: Cover loading, empty, error, success, keyboard, touch, and feedback states.
+    selectionConditions: [Load when the feature has interactive or asynchronous states.]
+    dependsOn: [design-quality]
+  - id: browser-evidence
+    path: skills/ui-ux-product-design/references/conditional/browser-evidence.md
+    tier: conditional
+    summary: Translate approved design criteria into risk-based rendered evidence.
+    selectionConditions: [Load after implementation when browser evidence is required.]
+    dependsOn: [design-quality]

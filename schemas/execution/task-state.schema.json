@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ec:aidf:schema:execution:task-state:1",
+  "title": "Derived task state snapshot",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaId", "schemaVersion", "id", "revision", "task", "lifecycleState", "approvalValidity", "throughEvent", "recordedAt"],
+  "properties": {
+    "schemaId": { "const": "urn:ec:aidf:schema:execution:task-state:1" },
+    "schemaVersion": { "const": 1 },
+    "id": { "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/artifactId" },
+    "revision": { "type": "integer", "minimum": 1 },
+    "task": { "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/artifactReference" },
+    "lifecycleState": { "$ref": "urn:ec:aidf:schema:execution:lifecycle:1#/$defs/state" },
+    "approvalValidity": { "enum": ["not-granted", "valid", "invalid", "expired", "closed"] },
+    "approval": { "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/artifactReference" },
+    "activeExecution": {
+      "type": "object", "additionalProperties": false, "required": ["owner", "approval", "startedAt"],
+      "properties": {
+        "owner": { "$ref": "urn:ec:aidf:schema:execution:actor-reference:1" },
+        "approval": { "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/artifactReference" },
+        "startedAt": { "type": "string", "format": "date-time" },
+        "retryOf": { "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/artifactReference" }
+      }
+    },
+    "throughEvent": { "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/artifactReference" },
+    "recordedAt": { "type": "string", "format": "date-time" }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "activeExecution": true }, "required": ["activeExecution"] },
+      "then": { "properties": { "approvalValidity": { "const": "valid" } } }
+    },
+    {
+      "if": { "properties": { "approvalValidity": { "const": "valid" } }, "required": ["approvalValidity"] },
+      "then": { "properties": { "approval": true }, "required": ["approval"] }
+    }
+  ]
+}

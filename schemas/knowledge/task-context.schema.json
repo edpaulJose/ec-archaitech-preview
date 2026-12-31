@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ec:aidf:schema:knowledge:task-context:1",
+  "title": "Task-scoped knowledge",
+  "type": "object",
+  "x-aidf-required-sections": ["Task Scope", "Discoveries", "Promotion"],
+  "allOf": [
+    { "$ref": "urn:ec:aidf:schema:knowledge:record:1" },
+    {
+      "required": ["taskReference", "promotionStatus"],
+      "properties": {
+        "schemaId": { "const": "urn:ec:aidf:schema:knowledge:task-context:1" },
+        "recordKind": { "const": "task-context" },
+        "taskReference": { "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/artifactReference" },
+        "promotionStatus": { "enum": ["none", "pending", "promoted"] },
+        "promotedRecords": {
+          "type": "array",
+          "items": { "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/artifactReference" }
+        }
+      }
+    }
+  ],
+  "unevaluatedProperties": false
+}

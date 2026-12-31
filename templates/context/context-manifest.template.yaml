@@ -1,0 +1,18 @@
+schemaId: urn:ec:aidf:schema:context:manifest:1
+schemaVersion: 1
+id: {{ template.context-id }}
+revision: 1
+lifecycleStatus: draft
+authorityStatus: unverified
+provenance: { origin: human-input, sourceReferences: [README.md] }
+task: { id: {{ template.task-id }}, revision: 1 }
+scope:
+  project: { id: {{ template.project-id }}, revision: 1 }
+  domains: [{ id: {{ template.domain-id }}, revision: 1 }]
+  features: [{ id: {{ template.feature-id }}, revision: 1 }]
+dependencyExpansion: declared-only
+required: [{ record: { id: {{ template.requirement-id }}, revision: 1 }, representation: full, reason: Directly governs the task. }]
+indexes: []
+excluded: [{ record: { id: {{ template.excluded-record-id }}, revision: 1 }, reason: Outside approved task scope. }]
+knownUnresolved: []
+knownDisputed: []

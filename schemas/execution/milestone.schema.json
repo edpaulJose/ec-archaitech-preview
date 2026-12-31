@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ec:aidf:schema:execution:milestone:1",
+  "title": "Execution milestone definition",
+  "type": "object",
+  "x-aidf-required-sections": ["Objective", "Scope", "Exit Criteria"],
+  "allOf": [
+    { "$ref": "urn:ec:aidf:schema:common:artifact-envelope:1" },
+    {
+      "required": ["title", "objective", "phases", "exitCriteria"],
+      "properties": {
+        "schemaId": { "const": "urn:ec:aidf:schema:execution:milestone:1" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "objective": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "phases": { "type": "array", "minItems": 1, "items": { "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/artifactReference" } },
+        "exitCriteria": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1, "maxLength": 1000 } }
+      }
+    }
+  ],
+  "unevaluatedProperties": false
+}

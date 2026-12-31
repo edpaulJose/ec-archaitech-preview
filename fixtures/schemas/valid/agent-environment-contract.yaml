@@ -1,0 +1,17 @@
+schemaId: urn:ec:aidf:schema:security:agent-environment-contract:1
+schemaVersion: 1
+id: agent-environment
+revision: 1
+lifecycleStatus: active
+authorityStatus: unverified
+provenance:
+  origin: human-input
+  sourceReferences:
+    - .aidf/agent.env.example
+environmentFile: .aidf/agent.env
+exampleFile: .aidf/agent.env.example
+variables:
+  - name: EXAMPLE_MCP_TOKEN
+    required: false
+    secret: true
+    purpose: Authenticates an optional example MCP integration.

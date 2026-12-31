@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ec:aidf:schema:execution:approval-invalidation-event:1",
+  "title": "Append-only approval invalidation event",
+  "type": "object",
+  "allOf": [
+    { "$ref": "urn:ec:aidf:schema:execution:audit-event:1" },
+    {
+      "required": ["task", "approval", "reason", "changedFields", "failClosed", "resultingState"],
+      "properties": {
+        "schemaId": { "const": "urn:ec:aidf:schema:execution:approval-invalidation-event:1" },
+        "eventType": { "const": "approval-invalidated" },
+        "task": { "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/artifactReference" },
+        "approval": { "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/artifactReference" },
+        "replacementTask": { "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/artifactReference" },
+        "reason": { "enum": ["task-revised", "scope-changed", "context-revised", "authoritative-knowledge-changed", "approval-revoked", "approval-expired", "security-boundary-changed", "event-corrected"] },
+        "changedFields": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "minLength": 1, "maxLength": 128 } },
+        "affectedKnowledge": { "type": "array", "items": { "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/artifactReference" } },
+        "failClosed": { "const": true },
+        "resultingState": { "enum": ["blocked", "awaiting-approval", "cancelled"] },
+        "rationale": { "type": "string", "minLength": 1, "maxLength": 2000 }
+      }
+    }
+  ],
+  "unevaluatedProperties": false
+}

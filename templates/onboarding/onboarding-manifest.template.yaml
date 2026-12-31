@@ -1,0 +1,14 @@
+schemaId: urn:ec:aidf:schema:onboarding:manifest:1
+schemaVersion: 1
+id: {{ template.onboarding-id }}
+revision: 1
+lifecycleStatus: draft
+authorityStatus: unverified
+provenance: { origin: source-inspection, sourceReferences: ["{{ template.inspected-root }}"] }
+repositoryRevision: "{{ template.repository-revision }}"
+inspectedScope: { kind: repository-area, id: "{{ template.scope-id }}" }
+includedRoots: ["{{ template.inspected-root }}"]
+excludedScope: [{ path: "{{ template.excluded-root }}", reason: Outside this onboarding scope. }]
+coverage: partial
+unexploredScope: ["{{ template.unexplored-root }}"]
+unansweredQuestions: ["{{ template.unanswered-question }}"]

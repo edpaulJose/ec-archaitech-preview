@@ -1,0 +1,11 @@
+# Illustrative non-authoritative record.
+schemaId: urn:ec:aidf:schema:project:config:1
+schemaVersion: 1
+id: inventory-project
+revision: 1
+lifecycleStatus: active
+authorityStatus: unverified
+provenance: { origin: imported-documentation, sourceReferences: [README.md] }
+project: { name: Existing Inventory App, repositoryRoot: "." }
+paths: { knowledge: .aidf/knowledge, decisions: .aidf/knowledge/project/decisions, milestones: .aidf/execution/milestones, contextManifests: .aidf/context/manifests }
+security: { agentEnvironmentContract: .aidf/agent-environment.yaml, mcpServerConfigs: [] }

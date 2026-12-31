@@ -1,0 +1,15 @@
+schemaId: urn:ec:aidf:schema:onboarding:manifest:1
+schemaVersion: 1
+id: inventory-incremental-onboarding
+revision: 1
+lifecycleStatus: active
+authorityStatus: unverified
+provenance: { origin: source-inspection, sourceReferences: [src/inventory] }
+repositoryRevision: f1c710a
+inspectedScope: { kind: feature, id: stock-adjustment-feature }
+includedRoots: [src/inventory]
+excludedScope:
+  - { path: src/reporting, reason: Outside the approved incremental scope. }
+coverage: partial
+unexploredScope: [src/suppliers]
+unansweredQuestions: [Which roles may make negative adjustments?]

@@ -1,0 +1,30 @@
+schemaId: urn:ec:aidf:schema:context:report:1
+schemaVersion: 1
+id: refund-task-context-report
+revision: 1
+lifecycleStatus: active
+authorityStatus: unverified
+provenance:
+  origin: generated-inference
+  sourceReferences:
+    - .aidf/context/manifests/refund-task.yaml
+manifest:
+  id: refund-task-context
+  revision: 1
+included:
+  - record:
+      id: maximum-refund-window
+      revision: 2
+    representation: full
+    reason: Required explicitly by the manifest.
+excluded:
+  - record:
+      id: marketing-campaigns
+      revision: 1
+    reason: Explicitly excluded by the manifest.
+unresolved:
+  - id: refund-exception-gap
+    revision: 1
+disputed:
+  - id: refund-window-contradiction
+    revision: 1

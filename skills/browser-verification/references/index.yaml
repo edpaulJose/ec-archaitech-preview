@@ -1,0 +1,22 @@
+schemaId: urn:ec:aidf:schema:skill:reference-index:1
+schemaVersion: 1
+id: browser-verification-references
+revision: 1
+lifecycleStatus: active
+authorityStatus: unverified
+provenance: { origin: human-input, sourceReferences: [skills/browser-verification/manifest.yaml] }
+skill: { id: browser-verification, revision: 1 }
+recursiveExpansion: false
+references:
+  - id: risk-based-matrix
+    path: skills/browser-verification/references/core/risk-based-matrix.md
+    tier: core
+    summary: Select only applicable viewport, input, state, and evidence checks.
+    selectionConditions: [Always load when applying Browser Verification.]
+    dependsOn: []
+  - id: accessibility-evidence
+    path: skills/browser-verification/references/conditional/accessibility-evidence.md
+    tier: conditional
+    summary: Separate automated findings from manual and human-reviewed evidence.
+    selectionConditions: [Load when accessibility criteria or user-impact risk applies.]
+    dependsOn: [risk-based-matrix]

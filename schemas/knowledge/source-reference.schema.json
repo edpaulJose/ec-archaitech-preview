@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ec:aidf:schema:knowledge:source-reference:1",
+  "title": "Knowledge source reference",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["path", "kind", "role"],
+  "properties": {
+    "path": { "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/repositoryRelativePath" },
+    "kind": {
+      "enum": ["file", "symbol", "line-range", "configuration", "test", "documentation", "schema"]
+    },
+    "symbol": { "type": "string", "minLength": 1, "maxLength": 300 },
+    "lineRange": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["start", "end"],
+      "properties": {
+        "start": { "type": "integer", "minimum": 1 },
+        "end": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "repositoryRevision": { "type": "string", "minLength": 1, "maxLength": 256 },
+    "digest": { "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/contentDigest" },
+    "role": {
+      "enum": ["implementation-evidence", "test-evidence", "documentation-claim", "configuration-evidence", "schema-evidence"]
+    }
+  },
+  "anyOf": [
+    {
+      "properties": { "repositoryRevision": true },
+      "required": ["repositoryRevision"]
+    },
+    {
+      "properties": { "digest": true },
+      "required": ["digest"]
+    }
+  ]
+}

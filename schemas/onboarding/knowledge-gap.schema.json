@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ec:aidf:schema:onboarding:knowledge-gap:1",
+  "title": "Onboarding knowledge gap",
+  "type": "object",
+  "x-aidf-required-sections": ["Unknown", "Impact", "Question"],
+  "allOf": [
+    { "$ref": "urn:ec:aidf:schema:knowledge:record:1" },
+    {
+      "required": ["unknown", "question"],
+      "properties": {
+        "schemaId": { "const": "urn:ec:aidf:schema:onboarding:knowledge-gap:1" },
+        "recordKind": { "const": "knowledge-gap" },
+        "unknown": { "type": "string", "minLength": 1, "maxLength": 3000 },
+        "question": { "type": "string", "minLength": 1, "maxLength": 1000 }
+      }
+    }
+  ],
+  "unevaluatedProperties": false
+}

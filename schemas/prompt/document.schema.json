@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ec:aidf:schema:prompt:document:1",
+  "title": "Canonical prompt document",
+  "type": "object",
+  "x-aidf-required-sections": ["Purpose", "External Instruction Hierarchy", "Airchitect Governance", "Instruction", "Inputs", "Output", "Security Boundaries", "Failure and Escalation"],
+  "allOf": [
+    { "$ref": "urn:ec:aidf:schema:common:artifact-envelope:1" },
+    {
+      "required": ["prompt", "manifest"],
+      "properties": {
+        "schemaId": { "const": "urn:ec:aidf:schema:prompt:document:1" },
+        "prompt": { "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/artifactReference" },
+        "manifest": { "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/repositoryRelativePath" }
+      }
+    }
+  ],
+  "unevaluatedProperties": false
+}

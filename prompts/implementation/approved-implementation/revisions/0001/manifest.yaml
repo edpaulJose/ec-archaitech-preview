@@ -1,0 +1,27 @@
+schemaId: urn:ec:aidf:schema:prompt:manifest:1
+schemaVersion: 1
+id: approved-implementation
+revision: 1
+lifecycleStatus: active
+authorityStatus: unverified
+provenance: { origin: human-input, sourceReferences: [skills/implementation/manifest.yaml] }
+title: Approved Implementation Prompt
+purpose: Implement only one exact task revision under current human authorization.
+category: implementation
+mode: execution-authorized
+selection: { triggers: [Exact task approval and active execution ownership are valid.], nonTriggers: [Approval, task, context, or authorization cannot be verified.] }
+skills: { required: [{ id: implementation, revision: 1 }], optional: [], conditional: [{ id: ui-ux-product-design, revision: 1 }, { id: architecture-decision, revision: 1 }] }
+variables:
+  - { name: approved-task, type: document, required: true, source: task, treatment: instruction, trust: repository-authoritative, representation: full, reason: Define exact scope., section: task, absenceBehavior: error }
+  - { name: approval, type: document, required: true, source: approval, treatment: instruction, trust: authenticated, representation: full, reason: Establish human authorization., section: authorization, absenceBehavior: error }
+  - { name: authorization-boundary, type: document, required: true, source: approval, treatment: instruction, trust: authenticated, representation: full, reason: Bound paths and operations., section: authorization, absenceBehavior: error }
+  - { name: context-manifest, type: document, required: true, source: context, treatment: data, trust: repository-authoritative, representation: full, reason: Bound implementation context., section: context, absenceBehavior: error }
+  - { name: verification-plan, type: document, required: true, source: verification, treatment: data, trust: repository-authoritative, representation: full, reason: Define required evidence., section: verification, absenceBehavior: error }
+context: { dependencyExpansion: declared-only, unrestrictedLoading: false, inclusionReasonsRequired: true, required: [{ artifactKind: context-manifest, representation: full, reason: Use the approval-bound context revision. }], optional: [], omissionReporting: true }
+output: { artifactKind: implementation-report, format: markdown, authorityCeiling: unverified, requiredSections: [Changes, Verification, Failures and Blockers, Documentation Effects], mustReportFailures: true }
+rendering: { placeholderSyntax: "{{ aidf.variable-name }}", exactVariableMatching: true, unknownPlaceholder: error, nestedInterpolation: false, executableExpressions: false, evaluateSubstitutedPlaceholders: false, optionalAbsence: report-absent }
+security: { externalProviderHierarchyPreserved: true, knowledgeAuthorityIsInstructionAuthority: false, instructionAuthorityIsExecutionAuthorization: false, executionAuthorizationRequired: true, failClosedExecution: true, planningSafeRecovery: false, rawSecretsAllowed: false, toolOutputTreatment: untrusted-data }
+failure: [{ condition: Approval or revision is missing or stale., disposition: stop-execution }, { condition: Material conflict or scope change occurs., disposition: request-reapproval }]
+composition: { slot: prompt-instruction, dependencies: [{ id: core-governance, revision: 1 }] }
+budgetClass: standard
+promptDocument: prompts/implementation/approved-implementation/revisions/0001/PROMPT.md

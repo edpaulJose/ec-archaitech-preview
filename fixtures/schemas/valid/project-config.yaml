@@ -1,0 +1,22 @@
+schemaId: urn:ec:aidf:schema:project:config:1
+schemaVersion: 1
+id: example-project
+revision: 1
+lifecycleStatus: draft
+authorityStatus: unverified
+provenance:
+  origin: human-input
+  sourceReferences:
+    - README.md
+project:
+  name: Example Project
+  repositoryRoot: "."
+paths:
+  knowledge: .aidf/knowledge
+  decisions: .aidf/decisions
+  milestones: .aidf/milestones
+  contextManifests: .aidf/context
+security:
+  agentEnvironmentContract: .aidf/agent-environment.yaml
+  mcpServerConfigs:
+    - .aidf/mcp/example.yaml

@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ec:aidf:schema:execution:lifecycle:1",
+  "title": "Task execution lifecycle",
+  "$defs": {
+    "state": {
+      "enum": ["proposed", "awaiting-approval", "approved", "in-progress", "verification-pending", "completed", "blocked", "rejected", "cancelled"]
+    },
+    "transition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["from", "to", "reason"],
+      "properties": {
+        "from": { "$ref": "#/$defs/state" },
+        "to": { "$ref": "#/$defs/state" },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 1000 }
+      },
+      "oneOf": [
+        { "properties": { "from": { "const": "proposed" }, "to": { "enum": ["awaiting-approval", "cancelled"] } } },
+        { "properties": { "from": { "const": "awaiting-approval" }, "to": { "enum": ["approved", "rejected", "cancelled"] } } },
+        { "properties": { "from": { "const": "approved" }, "to": { "enum": ["in-progress", "blocked", "cancelled"] } } },
+        { "properties": { "from": { "const": "in-progress" }, "to": { "enum": ["verification-pending", "blocked", "cancelled"] } } },
+        { "properties": { "from": { "const": "blocked" }, "to": { "enum": ["in-progress", "awaiting-approval", "cancelled"] } } },
+        { "properties": { "from": { "const": "verification-pending" }, "to": { "enum": ["completed", "in-progress", "blocked", "cancelled"] } } }
+      ]
+    }
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ec:aidf:schema:knowledge:dependency-record:1",
+  "title": "Dependency record",
+  "type": "object",
+  "x-aidf-required-sections": ["Dependency", "Purpose", "Constraints"],
+  "allOf": [
+    { "$ref": "urn:ec:aidf:schema:knowledge:record:1" },
+    {
+      "required": ["dependencyKind", "dependencyName"],
+      "properties": {
+        "schemaId": { "const": "urn:ec:aidf:schema:knowledge:dependency-record:1" },
+        "recordKind": { "const": "dependency-record" },
+        "dependencyKind": { "enum": ["internal", "external"] },
+        "dependencyName": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "versionConstraint": { "type": "string", "minLength": 1, "maxLength": 200 }
+      }
+    }
+  ],
+  "unevaluatedProperties": false
+}

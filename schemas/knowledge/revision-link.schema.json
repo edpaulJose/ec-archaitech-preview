@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ec:aidf:schema:knowledge:revision-link:1",
+  "title": "Immutable knowledge revision link",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["previous", "changeSummary"],
+  "properties": {
+    "previous": { "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/artifactReference" },
+    "changeSummary": { "type": "string", "minLength": 1, "maxLength": 2000 }
+  }
+}

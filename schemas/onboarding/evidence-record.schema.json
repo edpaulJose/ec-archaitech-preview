@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ec:aidf:schema:onboarding:evidence-record:1",
+  "title": "Onboarding evidence record",
+  "type": "object",
+  "x-aidf-required-sections": ["Evidence", "Interpretation", "Limitations"],
+  "allOf": [
+    { "$ref": "urn:ec:aidf:schema:knowledge:record:1" },
+    {
+      "required": ["evidenceKind", "observationStatus", "sourceEvidence"],
+      "properties": {
+        "schemaId": { "const": "urn:ec:aidf:schema:onboarding:evidence-record:1" },
+        "recordKind": { "const": "onboarding-evidence" },
+        "sourceEvidence": true,
+        "evidenceKind": { "enum": ["observed-implementation", "imported-documentation"] },
+        "observationStatus": { "enum": ["verified-against-source", "unverified-claim"] }
+      }
+    },
+    {
+      "if": {
+        "properties": { "evidenceKind": { "const": "observed-implementation" } },
+        "required": ["evidenceKind"]
+      },
+      "then": {
+        "properties": {
+          "observationStatus": { "const": "verified-against-source" },
+          "provenance": {
+            "type": "object",
+            "properties": { "origin": { "const": "source-inspection" } }
+          },
+          "authorityStatus": { "const": "unverified" }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": { "evidenceKind": { "const": "imported-documentation" } },
+        "required": ["evidenceKind"]
+      },
+      "then": {
+        "properties": {
+          "observationStatus": { "const": "unverified-claim" },
+          "provenance": {
+            "type": "object",
+            "properties": { "origin": { "const": "imported-documentation" } }
+          }
+        }
+      }
+    }
+  ],
+  "unevaluatedProperties": false
+}

@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ec:aidf:schema:execution:finding:1",
+  "title": "Execution finding",
+  "type": "object",
+  "allOf": [
+    { "$ref": "urn:ec:aidf:schema:common:artifact-envelope:1" },
+    {
+      "required": ["task", "kind", "summary", "affectedKnowledge", "disposition"],
+      "properties": {
+        "schemaId": { "const": "urn:ec:aidf:schema:execution:finding:1" },
+        "task": { "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/artifactReference" },
+        "kind": { "enum": ["knowledge-update", "documentation-gap", "contradiction", "risk", "follow-up"] },
+        "summary": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "affectedKnowledge": { "type": "array", "minItems": 1, "items": { "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/artifactReference" } },
+        "disposition": { "enum": ["created", "revised", "superseded", "no-change-required", "deferred-with-reason"] },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 2000 }
+      }
+    }
+  ],
+  "unevaluatedProperties": false
+}

@@ -1,0 +1,28 @@
+schemaId: urn:ec:aidf:schema:execution:completion-decision:1
+schemaVersion: 1
+eventId: retry-completed
+streamId: example-execution-stream
+sequence: 5
+recordedAt: 2026-11-02T08:06:00Z
+actor:
+  type: human
+  id: project-owner
+  identityReference: { provider: local-review, subjectReference: owner-reference }
+eventType: completion-decided
+task: { id: retry-task, revision: 1 }
+approval: { id: retry-approval, revision: 1 }
+provenance: { origin: human-input, sourceReferences: [{ id: retry-verification-run, revision: 1 }] }
+verificationRuns: [{ id: retry-verification-run, revision: 1 }]
+criteria:
+  - criterion: retry-criterion
+    disposition: satisfied
+    evidence: [{ id: documentation-evidence, revision: 1 }]
+documentationUpdates:
+  - record: { id: execution-knowledge, revision: 1 }
+    disposition: revised
+knownFailures: []
+blockers: []
+residualRisks: [Runtime enforcement remains deferred.]
+decision: accepted
+rationale: Independent evidence satisfies the approved criterion.
+resultingState: completed

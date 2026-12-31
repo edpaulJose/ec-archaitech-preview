@@ -1,0 +1,20 @@
+schemaId: urn:ec:aidf:schema:context:manifest:1
+schemaVersion: 1
+id: context-without-reason
+revision: 1
+lifecycleStatus: draft
+authorityStatus: unverified
+provenance:
+  origin: human-input
+  sourceReferences: [.aidf/context/manifests/example.yaml]
+task: { id: example-task, revision: 1 }
+scope:
+  project: { id: example-project, revision: 1 }
+  domains: []
+  features: []
+dependencyExpansion: declared-only
+required:
+  - record: { id: example-rule, revision: 1 }
+    representation: full
+indexes: []
+excluded: []

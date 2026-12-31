@@ -1,0 +1,15 @@
+schemaId: urn:ec:aidf:schema:execution:index:1
+schemaVersion: 1
+id: example-execution-index
+revision: 1
+lifecycleStatus: active
+authorityStatus: unverified
+provenance: { origin: source-inspection, sourceReferences: [.aidf/execution/audit/index.yaml] }
+milestones: [{ id: example-milestone, revision: 1 }]
+phases: [{ id: example-phase, revision: 1 }]
+tasks:
+  - { id: retry-task, revision: 1 }
+  - { id: changed-task, revision: 2 }
+currentStates:
+  - { id: retry-state-completed, revision: 1 }
+  - { id: changed-state-cancelled, revision: 1 }

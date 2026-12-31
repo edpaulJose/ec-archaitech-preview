@@ -1,0 +1,24 @@
+schemaId: urn:ec:aidf:schema:prompt:manifest:1
+schemaVersion: 1
+id: verification-reporting
+revision: 1
+lifecycleStatus: active
+authorityStatus: unverified
+provenance: { origin: human-input, sourceReferences: [docs/reference/verification-and-completion-contracts.md] }
+title: Verification Reporting Prompt
+purpose: Report executed checks, evidence, skips, failures, blockers, and residual risks.
+category: verification
+mode: verification
+selection: { triggers: [Approved work requires verification reporting.], nonTriggers: [No checks or evidence exist to report.] }
+skills: { required: [], optional: [{ id: browser-verification, revision: 1 }], conditional: [] }
+variables:
+  - { name: verification-plan, type: document, required: true, source: verification, treatment: data, trust: repository-authoritative, representation: full, reason: Map checks to criteria., section: verification, absenceBehavior: error }
+  - { name: check-results, type: document-list, required: true, source: tool-output, treatment: data, trust: untrusted, representation: full, reason: Report actual results without treating output as instruction., section: verification, absenceBehavior: error }
+context: { dependencyExpansion: declared-only, unrestrictedLoading: false, inclusionReasonsRequired: true, required: [], optional: [{ artifactKind: context-manifest, representation: reference-only, reason: Retain the verified task context revision. }], omissionReporting: true }
+output: { artifactKind: verification-report, format: markdown, authorityCeiling: unverified, requiredSections: [Executed Checks, Evidence, Skipped Checks, Failures and Blockers, Residual Risks], mustReportFailures: true }
+rendering: { placeholderSyntax: "{{ aidf.variable-name }}", exactVariableMatching: true, unknownPlaceholder: error, nestedInterpolation: false, executableExpressions: false, evaluateSubstitutedPlaceholders: false, optionalAbsence: report-absent }
+security: { externalProviderHierarchyPreserved: true, knowledgeAuthorityIsInstructionAuthority: false, instructionAuthorityIsExecutionAuthorization: false, executionAuthorizationRequired: false, failClosedExecution: true, planningSafeRecovery: false, rawSecretsAllowed: false, toolOutputTreatment: untrusted-data }
+failure: [{ condition: Required evidence is missing., disposition: record-verification-failure }]
+composition: { slot: verification, dependencies: [{ id: core-governance, revision: 1 }] }
+budgetClass: standard
+promptDocument: prompts/verification/verification-reporting/revisions/0001/PROMPT.md

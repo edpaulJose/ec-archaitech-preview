@@ -1,0 +1,17 @@
+schemaId: urn:ec:aidf:schema:execution:audit-index:1
+schemaVersion: 1
+id: example-audit-index
+revision: 1
+lifecycleStatus: active
+authorityStatus: unverified
+provenance: { origin: source-inspection, sourceReferences: [.aidf/execution] }
+streamId: example-execution-stream
+lastSequence: 7
+events:
+  - { sequence: 1, event: { id: retry-approval, revision: 1 }, eventType: task-approved, path: .aidf/execution/approvals/retry-task/0001-retry-approval.yaml }
+  - { sequence: 2, event: { id: retry-started, revision: 1 }, eventType: execution-started, path: .aidf/execution/audit/events/0002-execution-started.yaml }
+  - { sequence: 3, event: { id: retry-blocked, revision: 1 }, eventType: execution-blocked, path: .aidf/execution/audit/events/0003-execution-blocked.yaml }
+  - { sequence: 4, event: { id: retry-resumed, revision: 1 }, eventType: execution-retried, path: .aidf/execution/audit/events/0004-execution-retried.yaml }
+  - { sequence: 5, event: { id: retry-completed, revision: 1 }, eventType: completion-decided, path: .aidf/execution/completion/retry-task/0005-completion.yaml }
+  - { sequence: 6, event: { id: change-approval, revision: 1 }, eventType: task-approved, path: .aidf/execution/approvals/changed-task/0006-change-approval.yaml }
+  - { sequence: 7, event: { id: change-approval-invalidated, revision: 1 }, eventType: approval-invalidated, path: .aidf/execution/approvals/changed-task/0007-invalidation.yaml }

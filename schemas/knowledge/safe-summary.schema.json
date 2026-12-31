@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ec:aidf:schema:knowledge:safe-summary:1",
+  "title": "Non-authoritative knowledge summary",
+  "type": "object",
+  "x-aidf-required-sections": ["Summary", "Assumptions", "Unresolved Questions"],
+  "allOf": [
+    { "$ref": "urn:ec:aidf:schema:knowledge:record:1" },
+    {
+      "required": ["derivedFrom"],
+      "properties": {
+        "schemaId": { "const": "urn:ec:aidf:schema:knowledge:safe-summary:1" },
+        "recordKind": { "const": "safe-summary" },
+        "authorityStatus": { "enum": ["unverified", "disputed"] },
+        "derivedFrom": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/artifactReference" }
+        }
+      }
+    }
+  ],
+  "unevaluatedProperties": false
+}

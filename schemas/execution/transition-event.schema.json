@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ec:aidf:schema:execution:transition-event:1",
+  "title": "Task lifecycle transition event",
+  "type": "object",
+  "allOf": [
+    { "$ref": "urn:ec:aidf:schema:execution:audit-event:1" },
+    {
+      "required": ["task", "transition"],
+      "properties": {
+        "schemaId": { "const": "urn:ec:aidf:schema:execution:transition-event:1" },
+        "eventType": { "enum": ["execution-started", "execution-blocked", "execution-retried", "verification-requested", "task-cancelled"] },
+        "task": { "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/artifactReference" },
+        "transition": { "$ref": "urn:ec:aidf:schema:execution:lifecycle:1#/$defs/transition" },
+        "approval": { "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/artifactReference" },
+        "retry": {
+          "type": "object", "additionalProperties": false, "required": ["scopeUnchanged", "authorizationStillValid", "priorAttempt"],
+          "properties": {
+            "scopeUnchanged": { "const": true },
+            "authorizationStillValid": { "const": true },
+            "priorAttempt": { "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/artifactReference" }
+          }
+        }
+      }
+    }
+  ],
+  "unevaluatedProperties": false
+}

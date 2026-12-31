@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ec:aidf:schema:execution:task:1",
+  "title": "Immutable execution task definition",
+  "type": "object",
+  "x-aidf-required-sections": ["Objective", "Scope", "Acceptance Criteria", "Verification", "Exclusions"],
+  "allOf": [
+    { "$ref": "urn:ec:aidf:schema:common:artifact-envelope:1" },
+    {
+      "required": ["title", "milestone", "phase", "dependencies", "objective", "scope", "constraints", "exclusions", "acceptanceCriteria", "verification", "contextManifest", "allowedOperations", "materialChangeFields", "initialState"],
+      "properties": {
+        "schemaId": { "const": "urn:ec:aidf:schema:execution:task:1" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "milestone": { "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/artifactReference" },
+        "phase": { "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/artifactReference" },
+        "dependencies": { "type": "array", "uniqueItems": true, "items": { "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/artifactReference" } },
+        "objective": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "scope": {
+          "type": "object", "additionalProperties": false, "required": ["description", "paths"],
+          "properties": {
+            "description": { "type": "string", "minLength": 1, "maxLength": 3000 },
+            "paths": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/repositoryRelativePath" } }
+          }
+        },
+        "constraints": { "type": "array", "items": { "type": "string", "minLength": 1, "maxLength": 1000 } },
+        "exclusions": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1, "maxLength": 1000 } },
+        "acceptanceCriteria": {
+          "type": "array", "minItems": 1,
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["id", "statement"],
+            "properties": {
+              "id": { "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/artifactId" },
+              "statement": { "type": "string", "minLength": 1, "maxLength": 1000 }
+            }
+          }
+        },
+        "verification": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1, "maxLength": 1000 } },
+        "contextManifest": { "$ref": "urn:ec:aidf:schema:execution:authorization-boundary:1#/$defs/digestedReference" },
+        "relevantKnowledge": { "type": "array", "items": { "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/artifactReference" } },
+        "allowedOperations": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "urn:ec:aidf:schema:execution:authorization-boundary:1#/$defs/operation" } },
+        "materialChangeFields": {
+          "type": "array", "minItems": 1, "uniqueItems": true,
+          "items": { "enum": ["objective", "scope", "constraints", "exclusions", "dependencies", "acceptanceCriteria", "verification", "contextManifest", "allowedOperations", "authoritativeKnowledge"] }
+        },
+        "initialState": { "const": "proposed" },
+        "revisionLink": { "$ref": "urn:ec:aidf:schema:common:revision:1" }
+      }
+    },
+    {
+      "if": { "properties": { "revision": { "type": "integer", "minimum": 2 } }, "required": ["revision"] },
+      "then": { "properties": { "revisionLink": true }, "required": ["revisionLink"] }
+    }
+  ],
+  "unevaluatedProperties": false
+}

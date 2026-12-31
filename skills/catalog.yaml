@@ -1,0 +1,15 @@
+schemaId: urn:ec:aidf:schema:skill:catalog:1
+schemaVersion: 1
+id: canonical-skill-catalog
+revision: 1
+lifecycleStatus: active
+authorityStatus: unverified
+provenance: { origin: human-input, sourceReferences: [urn:ec:aidf:task:M01-005:2] }
+skills:
+  - { skill: { id: context-discovery, revision: 1 }, manifest: skills/context-discovery/manifest.yaml, document: skills/context-discovery/SKILL.md }
+  - { skill: { id: task-planning, revision: 1 }, manifest: skills/task-planning/manifest.yaml, document: skills/task-planning/SKILL.md }
+  - { skill: { id: architecture-decision, revision: 1 }, manifest: skills/architecture-decision/manifest.yaml, document: skills/architecture-decision/SKILL.md }
+  - { skill: { id: ui-ux-product-design, revision: 1 }, manifest: skills/ui-ux-product-design/manifest.yaml, document: skills/ui-ux-product-design/SKILL.md }
+  - { skill: { id: implementation, revision: 1 }, manifest: skills/implementation/manifest.yaml, document: skills/implementation/SKILL.md }
+  - { skill: { id: browser-verification, revision: 1 }, manifest: skills/browser-verification/manifest.yaml, document: skills/browser-verification/SKILL.md }
+  - { skill: { id: quality-review, revision: 1 }, manifest: skills/quality-review/manifest.yaml, document: skills/quality-review/SKILL.md }

@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ec:aidf:schema:context:manifest:1",
+  "title": "Task context manifest",
+  "type": "object",
+  "allOf": [
+    { "$ref": "urn:ec:aidf:schema:common:artifact-envelope:1" },
+    {
+      "required": ["task", "scope", "dependencyExpansion", "required", "indexes", "excluded"],
+      "properties": {
+        "schemaId": { "const": "urn:ec:aidf:schema:context:manifest:1" },
+        "task": { "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/artifactReference" },
+        "scope": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["project", "domains", "features"],
+          "properties": {
+            "project": { "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/artifactReference" },
+            "domains": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": { "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/artifactReference" }
+            },
+            "features": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": { "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/artifactReference" }
+            }
+          }
+        },
+        "dependencyExpansion": { "const": "declared-only" },
+        "required": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/contextEntry" }
+        },
+        "indexes": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/contextEntry" }
+        },
+        "excluded": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/excludedEntry" }
+        },
+        "knownUnresolved": {
+          "type": "array",
+          "items": { "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/artifactReference" }
+        },
+        "knownDisputed": {
+          "type": "array",
+          "items": { "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/artifactReference" }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "contextEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["record", "representation", "reason"],
+      "properties": {
+        "record": { "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/artifactReference" },
+        "representation": { "enum": ["full", "summary", "index", "reference-only"] },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 1000 }
+      }
+    },
+    "excludedEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["record", "reason"],
+      "properties": {
+        "record": { "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/artifactReference" },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 1000 }
+      }
+    }
+  },
+  "unevaluatedProperties": false
+}

@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ec:aidf:schema:execution:actor-reference:1",
+  "title": "Execution actor reference",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["type", "id"],
+  "properties": {
+    "type": { "enum": ["human", "agent", "service", "system"] },
+    "id": { "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/artifactId" },
+    "identityReference": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["provider", "subjectReference"],
+      "properties": {
+        "provider": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$", "maxLength": 64 },
+        "subjectReference": { "type": "string", "minLength": 1, "maxLength": 256 }
+      }
+    }
+  }
+}

@@ -1,0 +1,23 @@
+schemaId: urn:ec:aidf:schema:prompt:manifest:1
+schemaVersion: 1
+id: core-governance
+revision: 1
+lifecycleStatus: active
+authorityStatus: unverified
+provenance: { origin: human-input, sourceReferences: [AGENTS.md] }
+title: Core Governance
+purpose: Preserve external provider hierarchy and Airchitect approval, scope, context, security, and verification rules.
+category: governance
+mode: governance
+selection: { triggers: [Every prompt composition.], nonTriggers: [Never omitted from an Airchitect composition.] }
+skills: { required: [], optional: [], conditional: [] }
+variables:
+  - { name: governance-policy, type: document, required: true, source: governance, treatment: instruction, trust: repository-authoritative, representation: full, reason: Apply repository governance., section: governance, absenceBehavior: error }
+context: { dependencyExpansion: declared-only, unrestrictedLoading: false, inclusionReasonsRequired: true, required: [], optional: [], omissionReporting: true }
+output: { artifactKind: governance-boundary, format: markdown, authorityCeiling: unverified, requiredSections: [Applicable Boundaries], mustReportFailures: true }
+rendering: { placeholderSyntax: "{{ aidf.variable-name }}", exactVariableMatching: true, unknownPlaceholder: error, nestedInterpolation: false, executableExpressions: false, evaluateSubstitutedPlaceholders: false, optionalAbsence: report-absent }
+security: { externalProviderHierarchyPreserved: true, knowledgeAuthorityIsInstructionAuthority: false, instructionAuthorityIsExecutionAuthorization: false, executionAuthorizationRequired: false, failClosedExecution: true, planningSafeRecovery: true, rawSecretsAllowed: false, toolOutputTreatment: untrusted-data }
+failure: [{ condition: Governance cannot be loaded or conflicts with external provider instructions., disposition: stop-execution }]
+composition: { slot: governance, dependencies: [] }
+budgetClass: compact
+promptDocument: prompts/governance/core-governance/revisions/0001/PROMPT.md

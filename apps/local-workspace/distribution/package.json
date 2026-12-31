@@ -1,0 +1,23 @@
+{
+  "name": "ec-archaitech-local",
+  "version": "0.1.0",
+  "private": true,
+  "license": "UNLICENSED",
+  "type": "module",
+  "description": "Local-first EC ArchAItect CLI, read-only MCP guidance and optional Workhub",
+  "engines": {
+    "node": "26.13.0"
+  },
+  "bin": {
+    "ec-archaitech": "apps/local-workspace/src/cli.mjs"
+  },
+  "files": [
+    "apps/local-workspace/src",
+    "apps/local-workspace/public",
+    "packages/core/dist",
+    "packages/core/package.json",
+    "README.md",
+    "THIRD_PARTY_NOTICES.md",
+    "artifact-manifest.json"
+  ]
+}

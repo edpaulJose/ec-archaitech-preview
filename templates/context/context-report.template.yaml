@@ -1,0 +1,12 @@
+schemaId: urn:ec:aidf:schema:context:report:1
+schemaVersion: 1
+id: {{ template.context-report-id }}
+revision: 1
+lifecycleStatus: draft
+authorityStatus: unverified
+provenance: { origin: source-inspection, sourceReferences: [README.md] }
+manifest: { id: {{ template.context-id }}, revision: 1 }
+included: [{ record: { id: {{ template.requirement-id }}, revision: 1 }, representation: full, reason: Required by the manifest. }]
+excluded: [{ record: { id: {{ template.excluded-record-id }}, revision: 1 }, reason: Outside approved task scope. }]
+unresolved: []
+disputed: []

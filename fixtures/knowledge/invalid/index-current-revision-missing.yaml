@@ -1,0 +1,20 @@
+schemaId: urn:ec:aidf:schema:knowledge:index:1
+schemaVersion: 1
+id: broken-index
+revision: 1
+lifecycleStatus: draft
+authorityStatus: unverified
+provenance:
+  origin: human-input
+  sourceReferences: [.aidf/knowledge/index.yaml]
+owner: { level: project, id: example-project }
+entries:
+  - id: missing-current-revision
+    currentRevision: 2
+    summary: Current revision is absent from the revision list.
+    revisions:
+      - revision: 1
+        path: .aidf/knowledge/rules/missing/revisions/0001.md
+        digest:
+          algorithm: sha256
+          value: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa

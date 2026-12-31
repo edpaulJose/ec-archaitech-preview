@@ -1,0 +1,12 @@
+schemaId: urn:ec:aidf:schema:execution:transition-event:1
+schemaVersion: 1
+eventId: retry-blocked
+streamId: example-execution-stream
+sequence: 3
+recordedAt: 2026-11-02T08:02:00Z
+actor: { type: agent, id: example-agent }
+eventType: execution-blocked
+task: { id: retry-task, revision: 1 }
+approval: { id: retry-approval, revision: 1 }
+provenance: { origin: source-inspection, sourceReferences: [{ id: retry-started, revision: 1 }] }
+transition: { from: in-progress, to: blocked, reason: Temporary environment blocker. }

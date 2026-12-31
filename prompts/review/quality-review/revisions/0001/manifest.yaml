@@ -1,0 +1,24 @@
+schemaId: urn:ec:aidf:schema:prompt:manifest:1
+schemaVersion: 1
+id: quality-review
+revision: 1
+lifecycleStatus: active
+authorityStatus: unverified
+provenance: { origin: human-input, sourceReferences: [skills/quality-review/manifest.yaml] }
+title: Quality Review Prompt
+purpose: Recommend readiness, changes, or blocking without accepting completion.
+category: review
+mode: review
+selection: { triggers: [Implementation and verification evidence are ready for review.], nonTriggers: [Required evidence is absent.] }
+skills: { required: [{ id: quality-review, revision: 1 }], optional: [], conditional: [{ id: browser-verification, revision: 1 }] }
+variables:
+  - { name: task-evidence, type: document-list, required: true, source: verification, treatment: data, trust: repository-authoritative, representation: full, reason: Evaluate criteria and actual evidence., section: verification, absenceBehavior: error }
+  - { name: change-set, type: artifact-reference-list, required: true, source: tool-output, treatment: reference, trust: untrusted, representation: reference-only, reason: Identify reviewed changes., section: knowledge-data, absenceBehavior: error }
+context: { dependencyExpansion: declared-only, unrestrictedLoading: false, inclusionReasonsRequired: true, required: [], optional: [{ artifactKind: approved-decision, representation: full, reason: Review compliance with applicable decisions. }], omissionReporting: true }
+output: { artifactKind: quality-review-report, format: markdown, authorityCeiling: unverified, requiredSections: [Criterion Coverage, Findings, Failures and Gaps, Residual Risks, Recommendation], mustReportFailures: true }
+rendering: { placeholderSyntax: "{{ aidf.variable-name }}", exactVariableMatching: true, unknownPlaceholder: error, nestedInterpolation: false, executableExpressions: false, evaluateSubstitutedPlaceholders: false, optionalAbsence: report-absent }
+security: { externalProviderHierarchyPreserved: true, knowledgeAuthorityIsInstructionAuthority: false, instructionAuthorityIsExecutionAuthorization: false, executionAuthorizationRequired: false, failClosedExecution: true, planningSafeRecovery: false, rawSecretsAllowed: false, toolOutputTreatment: untrusted-data }
+failure: [{ condition: Evidence is incomplete., disposition: record-verification-failure }, { condition: Blocking defect exists., disposition: report-blocker }]
+composition: { slot: prompt-instruction, dependencies: [{ id: core-governance, revision: 1 }, { id: verification-reporting, revision: 1 }] }
+budgetClass: standard
+promptDocument: prompts/review/quality-review/revisions/0001/PROMPT.md

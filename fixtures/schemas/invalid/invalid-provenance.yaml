@@ -1,0 +1,19 @@
+schemaId: urn:ec:aidf:schema:project:config:1
+schemaVersion: 1
+id: invalid-provenance
+revision: 1
+lifecycleStatus: draft
+authorityStatus: unverified
+provenance:
+  origin: source-inspection
+  sourceReferences: []
+project:
+  name: Invalid Provenance
+  repositoryRoot: "."
+paths:
+  knowledge: .aidf/knowledge
+  decisions: .aidf/decisions
+  milestones: .aidf/milestones
+  contextManifests: .aidf/context
+security:
+  agentEnvironmentContract: .aidf/agent-environment.yaml

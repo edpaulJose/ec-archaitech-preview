@@ -1,0 +1,61 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ec:aidf:schema:security:mcp-server-config:1",
+  "title": "AIDF MCP server configuration",
+  "type": "object",
+  "allOf": [
+    { "$ref": "urn:ec:aidf:schema:common:artifact-envelope:1" },
+    {
+      "type": "object",
+      "required": ["transport", "permissionScopes"],
+      "properties": {
+        "schemaId": { "const": "urn:ec:aidf:schema:security:mcp-server-config:1" },
+        "transport": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind"],
+          "properties": {
+            "kind": { "enum": ["stdio", "http"] },
+            "command": { "type": "string", "minLength": 1, "maxLength": 512 },
+            "endpoint": {
+              "type": "string",
+              "format": "uri",
+              "pattern": "^https://"
+            }
+          },
+          "allOf": [
+            {
+              "if": { "properties": { "kind": { "const": "stdio" } } },
+              "then": {
+                "properties": { "command": true },
+                "required": ["command"]
+              }
+            },
+            {
+              "if": { "properties": { "kind": { "const": "http" } } },
+              "then": {
+                "properties": { "endpoint": true },
+                "required": ["endpoint"]
+              }
+            }
+          ]
+        },
+        "credentialReferences": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "urn:ec:aidf:schema:security:credential-reference:1" }
+        },
+        "permissionScopes": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9.-]*:[a-z*][a-z0-9.*-]*$"
+          }
+        }
+      }
+    }
+  ],
+  "unevaluatedProperties": false
+}

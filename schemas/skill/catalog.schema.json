@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ec:aidf:schema:skill:catalog:1",
+  "title": "Canonical skill catalog",
+  "type": "object",
+  "allOf": [
+    { "$ref": "urn:ec:aidf:schema:common:artifact-envelope:1" },
+    {
+      "required": ["skills"],
+      "properties": {
+        "schemaId": { "const": "urn:ec:aidf:schema:skill:catalog:1" },
+        "skills": {
+          "type": "array", "minItems": 1,
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["skill", "manifest", "document"],
+            "properties": {
+              "skill": { "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/artifactReference" },
+              "manifest": { "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/repositoryRelativePath" },
+              "document": { "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/repositoryRelativePath" }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "unevaluatedProperties": false
+}

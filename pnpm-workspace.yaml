@@ -1,0 +1,8 @@
+packages:
+  - "apps/*"
+  - "packages/*"
+  - "examples/*"
+allowBuilds:
+  tree-sitter: true
+  tree-sitter-javascript: true
+  tree-sitter-typescript: true

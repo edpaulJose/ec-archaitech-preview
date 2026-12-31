@@ -1,0 +1,47 @@
+schemaId: urn:ec:aidf:schema:context:manifest:1
+schemaVersion: 1
+id: refund-task-context
+revision: 1
+lifecycleStatus: active
+authorityStatus: unverified
+provenance:
+  origin: human-input
+  sourceReferences:
+    - .aidf/context/manifests/refund-task.yaml
+task:
+  id: refund-task
+  revision: 1
+scope:
+  project:
+    id: example-project
+    revision: 1
+  domains:
+    - id: billing-domain
+      revision: 1
+  features:
+    - id: refund-feature
+      revision: 1
+dependencyExpansion: declared-only
+required:
+  - record:
+      id: maximum-refund-window
+      revision: 2
+    representation: full
+    reason: Directly governs the requested behavior.
+indexes:
+  - record:
+      id: project-knowledge-index
+      revision: 1
+    representation: index
+    reason: Provides bounded discovery of project knowledge.
+excluded:
+  - record:
+      id: marketing-campaigns
+      revision: 1
+    reason: No declared dependency on refund eligibility.
+knownUnresolved:
+  - id: refund-exception-gap
+    revision: 1
+knownDisputed:
+  - id: refund-window-contradiction
+    revision: 1

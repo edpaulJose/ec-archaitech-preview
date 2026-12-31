@@ -1,0 +1,20 @@
+schemaId: urn:ec:aidf:schema:project:config:1
+schemaVersion: 1
+id: traversing-path
+revision: 1
+lifecycleStatus: draft
+authorityStatus: unverified
+provenance:
+  origin: human-input
+  sourceReferences:
+    - README.md
+project:
+  name: Traversing Path
+  repositoryRoot: "."
+paths:
+  knowledge: ../outside
+  decisions: .aidf/decisions
+  milestones: .aidf/milestones
+  contextManifests: .aidf/context
+security:
+  agentEnvironmentContract: .aidf/agent-environment.yaml

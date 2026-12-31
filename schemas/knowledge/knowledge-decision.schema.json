@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ec:aidf:schema:knowledge:decision:1",
+  "title": "Knowledge decision",
+  "type": "object",
+  "x-aidf-required-sections": ["Context", "Decision", "Alternatives", "Consequences"],
+  "allOf": [
+    { "$ref": "urn:ec:aidf:schema:knowledge:record:1" },
+    {
+      "required": ["decision"],
+      "properties": {
+        "schemaId": { "const": "urn:ec:aidf:schema:knowledge:decision:1" },
+        "recordKind": { "const": "knowledge-decision" },
+        "decision": { "type": "string", "minLength": 1, "maxLength": 3000 }
+      }
+    }
+  ],
+  "unevaluatedProperties": false
+}

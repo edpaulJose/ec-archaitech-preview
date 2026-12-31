@@ -1,0 +1,24 @@
+schemaId: urn:ec:aidf:schema:onboarding:manifest:1
+schemaVersion: 1
+id: refund-onboarding
+revision: 1
+lifecycleStatus: active
+authorityStatus: unverified
+provenance:
+  origin: source-inspection
+  sourceReferences:
+    - src/refunds
+repositoryRevision: 8d82c21
+inspectedScope:
+  kind: feature
+  id: refund-feature
+includedRoots:
+  - src/refunds
+excludedScope:
+  - path: src/legacy
+    reason: Outside the approved onboarding scope.
+coverage: partial
+unexploredScope:
+  - src/admin
+unansweredQuestions:
+  - Is the observed 30-day comparison an approved business rule?

@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ec:aidf:schema:common:provenance:1",
+  "title": "AIDF provenance",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["origin", "sourceReferences"],
+  "properties": {
+    "origin": {
+      "enum": [
+        "human-input",
+        "imported-documentation",
+        "source-inspection",
+        "generated-inference"
+      ]
+    },
+    "sourceReferences": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "oneOf": [
+          { "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/artifactReference" },
+          { "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/repositoryRelativePath" }
+        ]
+      }
+    },
+    "observedAt": { "type": "string", "format": "date-time" },
+    "sourceRevision": { "type": "string", "minLength": 1, "maxLength": 256 },
+    "sourceDigest": {
+      "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/contentDigest"
+    },
+    "notes": { "type": "string", "maxLength": 2000 }
+  }
+}

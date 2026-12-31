@@ -1,0 +1,9 @@
+schemaId: urn:ec:aidf:schema:skill:catalog:1
+schemaVersion: 1
+id: fixture-skill-catalog
+revision: 1
+lifecycleStatus: active
+authorityStatus: unverified
+provenance: { origin: source-inspection, sourceReferences: [skills/catalog.yaml] }
+skills:
+  - { skill: { id: context-discovery, revision: 1 }, manifest: skills/context-discovery/manifest.yaml, document: skills/context-discovery/SKILL.md }

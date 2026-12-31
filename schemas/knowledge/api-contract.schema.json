@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ec:aidf:schema:knowledge:api-contract:1",
+  "title": "API contract knowledge",
+  "type": "object",
+  "x-aidf-required-sections": ["Operations", "Inputs and Outputs", "Errors"],
+  "allOf": [
+    { "$ref": "urn:ec:aidf:schema:knowledge:record:1" },
+    {
+      "required": ["contractName", "versioning"],
+      "properties": {
+        "schemaId": { "const": "urn:ec:aidf:schema:knowledge:api-contract:1" },
+        "recordKind": { "const": "api-contract" },
+        "contractName": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "versioning": { "type": "string", "minLength": 1, "maxLength": 500 }
+      }
+    }
+  ],
+  "unevaluatedProperties": false
+}

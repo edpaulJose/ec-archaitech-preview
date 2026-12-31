@@ -1,0 +1,24 @@
+schemaId: urn:ec:aidf:schema:prompt:manifest:1
+schemaVersion: 1
+id: context-discovery
+revision: 1
+lifecycleStatus: active
+authorityStatus: unverified
+provenance: { origin: human-input, sourceReferences: [skills/context-discovery/manifest.yaml] }
+title: Context Discovery Prompt
+purpose: Request bounded context with provenance, exclusions, gaps, and disputes.
+category: context
+mode: planning-read-only
+selection: { triggers: [Task context is absent, stale, incomplete, or disputed.], nonTriggers: [A current sufficient manifest already exists.] }
+skills: { required: [{ id: context-discovery, revision: 1 }], optional: [], conditional: [] }
+variables:
+  - { name: discovery-scope, type: document, required: true, source: human-input, treatment: data, trust: untrusted, representation: full, reason: Bound discovery., section: task, absenceBehavior: error }
+  - { name: knowledge-indexes, type: document-list, required: true, source: knowledge, treatment: data, trust: repository-authoritative, representation: index, reason: Locate records progressively., section: context, absenceBehavior: error }
+context: { dependencyExpansion: declared-only, unrestrictedLoading: false, inclusionReasonsRequired: true, required: [{ artifactKind: knowledge-index, representation: index, reason: Discover relevant records without broad loading. }], optional: [], omissionReporting: true }
+output: { artifactKind: context-discovery-report, format: markdown, authorityCeiling: unverified, requiredSections: [Inclusions, Exclusions, Gaps, Disputes], mustReportFailures: true }
+rendering: { placeholderSyntax: "{{ aidf.variable-name }}", exactVariableMatching: true, unknownPlaceholder: error, nestedInterpolation: false, executableExpressions: false, evaluateSubstitutedPlaceholders: false, optionalAbsence: report-absent }
+security: { externalProviderHierarchyPreserved: true, knowledgeAuthorityIsInstructionAuthority: false, instructionAuthorityIsExecutionAuthorization: false, executionAuthorizationRequired: false, failClosedExecution: false, planningSafeRecovery: true, rawSecretsAllowed: false, toolOutputTreatment: untrusted-data }
+failure: [{ condition: Required records are missing., disposition: report-context-gap }, { condition: Approved records conflict., disposition: report-contradiction }]
+composition: { slot: prompt-instruction, dependencies: [{ id: core-governance, revision: 1 }] }
+budgetClass: standard
+promptDocument: prompts/context/context-discovery/revisions/0001/PROMPT.md

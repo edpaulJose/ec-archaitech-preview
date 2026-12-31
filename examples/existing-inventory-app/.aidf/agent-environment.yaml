@@ -1,0 +1,14 @@
+# Illustrative contract only. It contains variable metadata, never values.
+schemaId: urn:ec:aidf:schema:security:agent-environment-contract:1
+schemaVersion: 1
+id: inventory-agent-environment
+revision: 1
+lifecycleStatus: draft
+authorityStatus: unverified
+provenance: { origin: imported-documentation, sourceReferences: [README.md] }
+environmentFile: .aidf/agent.env
+variables:
+  - name: ILLUSTRATIVE_INVENTORY_TOKEN
+    required: false
+    secret: true
+    purpose: Fictional optional integration credential; no value is stored here.

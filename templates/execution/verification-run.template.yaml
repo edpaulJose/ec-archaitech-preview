@@ -1,0 +1,26 @@
+schemaId: urn:ec:aidf:schema:execution:verification-run:1
+schemaVersion: 1
+id: {{ template.verification-run-id }}
+revision: 1
+lifecycleStatus: draft
+authorityStatus: unverified
+provenance: { origin: source-inspection, sourceReferences: [{ id: {{ template.verification-plan-id }}, revision: 1 }] }
+task: { id: {{ template.task-id }}, revision: 1 }
+approval: { id: {{ template.approval-id }}, revision: 1 }
+plan: { id: {{ template.verification-plan-id }}, revision: 1 }
+contextManifest: { id: {{ template.context-id }}, revision: 1 }
+executor: { type: service, id: illustrative-checker }
+startedAt: "{{ template.check-started-at }}"
+finishedAt: "{{ template.check-finished-at }}"
+checks:
+  - check: template-check
+    criterion: template-criterion
+    outcome: passed
+    evidenceClassification: independently-executed
+    redactedCommand: "{{ template.redacted-command }}"
+    redactionApplied: true
+    exitCode: 0
+    evidence: [{ id: template-evidence, revision: 1 }]
+knownFailures: []
+blockers: []
+residualRisks: [Runtime enforcement remains separate.]

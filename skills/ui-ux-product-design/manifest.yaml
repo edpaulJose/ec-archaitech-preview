@@ -1,0 +1,49 @@
+schemaId: urn:ec:aidf:schema:skill:manifest:1
+schemaVersion: 1
+id: ui-ux-product-design
+revision: 1
+lifecycleStatus: active
+authorityStatus: unverified
+provenance: { origin: human-input, sourceReferences: [urn:ec:aidf:task:M01-005:2] }
+title: UI/UX Product Design
+summary: Design usable, accessible, responsive product experiences grounded in requirements and existing conventions.
+category: design
+workflowDepths:
+  lightweight: Inspect the affected flow and existing system, propose a localized change, and define focused evidence.
+  comprehensive: Model users, journeys, information architecture, interaction states, design foundations, responsive behavior, and accessibility evidence.
+  selectionFactors: [scope, risk, approved-requirements, cross-cutting-impact, user-impact]
+selection:
+  triggers: [Approved requirements materially affect user journeys, interface structure, interaction, or visual design.]
+  nonTriggers: [The task is backend-only or has no user-interface impact.]
+  riskSignals: [New navigation, design-system change, high-impact journey, accessibility risk, multiple viewport classes.]
+preconditions:
+  contextManifestRequired: true
+  validApprovalRequired: false
+  activeExecutionRequired: false
+  conditions: [Verified product goals are separated from assumptions and inferred intent.]
+inputs:
+  - { name: product-context, artifactKind: feature-and-business-knowledge, required: true, representation: full, reason: Ground design in user and business goals. }
+  - { name: design-system, artifactKind: design-system-knowledge, required: false, representation: full, reason: Preserve established conventions. }
+  - { name: task-context, artifactKind: context-manifest, required: true, representation: full, reason: Bound design scope. }
+outputs:
+  - { name: design-brief, artifactKind: product-design-brief, required: true, representation: full, reason: "Document journeys, flows, states, and design rationale.", authorityCeiling: unverified }
+  - { name: verification-criteria, artifactKind: ui-verification-criteria, required: true, representation: full, reason: "Define responsive, interaction, and accessibility evidence.", authorityCeiling: unverified }
+context: { hierarchy: [project, domain, feature, task], dependencyExpansion: declared-only, unrestrictedLoading: false, inclusionReasonsRequired: true }
+permissions:
+  requiredOperations: [read-files]
+  prohibitedOperations: [delete-files, install-approved-dependencies, git-commit, git-push, publish, deploy]
+  requiredCapabilities: [product-design-analysis, design-system-inspection]
+approvalPolicy: human-confirmation-required
+verification: [User journeys trace to requirements, applicable states and viewports are covered, and subjective judgments are labeled.]
+failure:
+  - { condition: User or business intent is unknown., disposition: request-clarification }
+  - { condition: Proposed refinement materially changes product or interaction scope., disposition: request-reapproval }
+composition:
+  mandatory: []
+  optional:
+    - { skill: { id: context-discovery, revision: 1 }, relationship: may-follow }
+    - { skill: { id: architecture-decision, revision: 1 }, relationship: may-follow }
+  conditional:
+    - { skill: { id: browser-verification, revision: 1 }, relationship: verified-by, when: "Approved work is implemented and browser-facing evidence is required." }
+instructionDocument: skills/ui-ux-product-design/SKILL.md
+referenceIndex: skills/ui-ux-product-design/references/index.yaml

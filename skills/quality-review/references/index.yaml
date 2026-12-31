@@ -1,0 +1,16 @@
+schemaId: urn:ec:aidf:schema:skill:reference-index:1
+schemaVersion: 1
+id: quality-review-references
+revision: 1
+lifecycleStatus: active
+authorityStatus: unverified
+provenance: { origin: human-input, sourceReferences: [skills/quality-review/manifest.yaml] }
+skill: { id: quality-review, revision: 1 }
+recursiveExpansion: false
+references:
+  - id: evidence-review
+    path: skills/quality-review/references/core/evidence-review.md
+    tier: core
+    summary: Independent criterion, failure, blocker, and risk review.
+    selectionConditions: [Always load when applying Quality Review.]
+    dependsOn: []

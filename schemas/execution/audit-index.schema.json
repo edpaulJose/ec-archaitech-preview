@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ec:aidf:schema:execution:audit-index:1",
+  "title": "Execution audit event index",
+  "type": "object",
+  "allOf": [
+    { "$ref": "urn:ec:aidf:schema:common:artifact-envelope:1" },
+    {
+      "required": ["streamId", "lastSequence", "events"],
+      "properties": {
+        "schemaId": { "const": "urn:ec:aidf:schema:execution:audit-index:1" },
+        "streamId": { "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/artifactId" },
+        "lastSequence": { "type": "integer", "minimum": 0 },
+        "events": {
+          "type": "array",
+          "items": {
+            "type": "object", "additionalProperties": false,
+            "required": ["sequence", "event", "eventType", "path"],
+            "properties": {
+              "sequence": { "type": "integer", "minimum": 1 },
+              "event": { "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/artifactReference" },
+              "eventType": { "type": "string", "minLength": 1, "maxLength": 64 },
+              "path": { "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/repositoryRelativePath" }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "unevaluatedProperties": false
+}

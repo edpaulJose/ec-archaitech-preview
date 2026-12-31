@@ -1,0 +1,61 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ec:aidf:schema:common:artifact-envelope:1",
+  "title": "AIDF artifact envelope",
+  "type": "object",
+  "required": [
+    "schemaId",
+    "schemaVersion",
+    "id",
+    "revision",
+    "lifecycleStatus",
+    "authorityStatus",
+    "provenance"
+  ],
+  "properties": {
+    "schemaId": {
+      "type": "string",
+      "pattern": "^urn:ec:aidf:schema:[a-z0-9:-]+:1$"
+    },
+    "schemaVersion": { "const": 1 },
+    "id": {
+      "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/artifactId"
+    },
+    "revision": { "type": "integer", "minimum": 1 },
+    "lifecycleStatus": {
+      "enum": ["draft", "active", "superseded", "archived"]
+    },
+    "authorityStatus": {
+      "enum": ["unverified", "human-confirmed", "approved", "disputed"]
+    },
+    "provenance": { "$ref": "urn:ec:aidf:schema:common:provenance:1" },
+    "confirmation": {
+      "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/artifactReference"
+    },
+    "supersession": { "$ref": "urn:ec:aidf:schema:common:revision:1" }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "authorityStatus": { "enum": ["human-confirmed", "approved"] }
+        },
+        "required": ["authorityStatus"]
+      },
+      "then": {
+        "properties": { "confirmation": true },
+        "required": ["confirmation"]
+      }
+    },
+    {
+      "if": {
+        "properties": { "lifecycleStatus": { "const": "superseded" } },
+        "required": ["lifecycleStatus"]
+      },
+      "then": {
+        "properties": { "supersession": true },
+        "required": ["supersession"]
+      }
+    }
+  ]
+}

@@ -1,0 +1,62 @@
+name: Developer preview
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  preview-ci:
+    # With CI disabled this reserved, unassigned label leaves the check pending.
+    # Never run pull-request code on a self-hosted runner.
+    runs-on: ${{ vars.PREVIEW_CI_ENABLED == 'true' && 'macos-15' || 'ec-preview-disabled' }}
+    timeout-minutes: 40
+    steps:
+      - name: Require approved hosted capacity
+        env:
+          PREVIEW_ENABLED: ${{ vars.PREVIEW_CI_ENABLED }}
+          RUNNER_KIND: ${{ runner.environment }}
+        run: |
+          test "$PREVIEW_ENABLED" = true
+          test "$RUNNER_KIND" = github-hosted
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 26.13.0
+      - name: Verify runtime and install
+        run: |
+          test "$(uname -m)" = arm64
+          test "$(node -v)" = v26.13.0
+          npm install --global pnpm@12.16.1
+          test "$(pnpm --version)" = 12.16.1
+          pnpm install --frozen-lockfile
+      - name: Check candidate
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            [[ "$PR_BASE" =~ ^[0-9a-f]{40}$ ]]
+            base="$(git rev-parse --verify "$PR_BASE^{commit}")"
+          elif git rev-parse --verify --quiet HEAD^ >/dev/null; then
+            base=HEAD^
+          else
+            base="$(git hash-object -t tree /dev/null)"
+          fi
+          git diff --check "$base" HEAD
+          if git grep -IlE '(github_pat_[A-Za-z0-9_]{30,}|ghp_[A-Za-z0-9]{36}|AKIA[A-Z0-9]{16})'; then exit 1; fi
+          pnpm run typecheck
+          pnpm run build
+          pnpm --filter @ec/aidf-core run test
+          pnpm --filter @ec/aidf-config run test
+          node --test --test-concurrency=1 apps/local-workspace/test/*.test.mjs
+          node --test --test-concurrency=1 apps/local-workspace/test/authorization/*.test.mjs
+      - name: Build and exercise installed artifact
+        run: |
+          output="$(mktemp -d)/preview"
+          node scripts/pack-local-distribution.mjs --output "$output"
+          export EC_DISTRIBUTION_ARTIFACT="$output/ec-archaitech-local-0.1.0.tgz"
+          shasum -a 256 "$EC_DISTRIBUTION_ARTIFACT"
+          pnpm run test:distribution

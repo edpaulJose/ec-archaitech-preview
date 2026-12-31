@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ec:aidf:schema:execution:approval-event:1",
+  "title": "Exact-revision human approval event",
+  "type": "object",
+  "allOf": [
+    { "$ref": "urn:ec:aidf:schema:execution:audit-event:1" },
+    {
+      "required": ["task", "authorization", "transition", "rationale"],
+      "properties": {
+        "schemaId": { "const": "urn:ec:aidf:schema:execution:approval-event:1" },
+        "eventType": { "const": "task-approved" },
+        "task": { "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/artifactReference" },
+        "actor": {
+          "type": "object",
+          "properties": { "type": { "const": "human" }, "identityReference": true },
+          "required": ["type", "identityReference"]
+        },
+        "authorization": { "$ref": "urn:ec:aidf:schema:execution:authorization-boundary:1" },
+        "transition": {
+          "type": "object", "additionalProperties": false, "required": ["from", "to", "reason"],
+          "properties": {
+            "from": { "const": "awaiting-approval" },
+            "to": { "const": "approved" },
+            "reason": { "type": "string", "minLength": 1, "maxLength": 1000 }
+          }
+        },
+        "rationale": { "type": "string", "minLength": 1, "maxLength": 2000 }
+      }
+    }
+  ],
+  "unevaluatedProperties": false
+}

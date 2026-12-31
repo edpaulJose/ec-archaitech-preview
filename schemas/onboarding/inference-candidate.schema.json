@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ec:aidf:schema:onboarding:inference-candidate:1",
+  "title": "Onboarding inference candidate",
+  "type": "object",
+  "x-aidf-required-sections": ["Claim", "Evidence", "Confirmation Questions"],
+  "allOf": [
+    { "$ref": "urn:ec:aidf:schema:knowledge:record:1" },
+    {
+      "required": ["claim", "sourceEvidence", "confirmationQuestions"],
+      "properties": {
+        "schemaId": { "const": "urn:ec:aidf:schema:onboarding:inference-candidate:1" },
+        "recordKind": { "const": "inference-candidate" },
+        "sourceEvidence": true,
+        "authorityStatus": { "const": "unverified" },
+        "provenance": {
+          "type": "object",
+          "properties": { "origin": { "const": "generated-inference" } }
+        },
+        "claim": { "type": "string", "minLength": 1, "maxLength": 3000 },
+        "confirmationQuestions": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "minLength": 1, "maxLength": 1000 }
+        }
+      }
+    }
+  ],
+  "unevaluatedProperties": false
+}

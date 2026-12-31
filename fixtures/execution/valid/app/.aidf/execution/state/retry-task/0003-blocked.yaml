@@ -1,0 +1,10 @@
+schemaId: urn:ec:aidf:schema:execution:task-state:1
+schemaVersion: 1
+id: retry-state-blocked
+revision: 1
+task: { id: retry-task, revision: 1 }
+lifecycleState: blocked
+approvalValidity: valid
+approval: { id: retry-approval, revision: 1 }
+throughEvent: { id: retry-blocked, revision: 1 }
+recordedAt: 2026-11-02T08:02:00Z

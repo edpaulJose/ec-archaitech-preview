@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ec:aidf:schema:knowledge:index:1",
+  "title": "Knowledge revision index",
+  "type": "object",
+  "allOf": [
+    { "$ref": "urn:ec:aidf:schema:common:artifact-envelope:1" },
+    {
+      "required": ["owner", "entries"],
+      "properties": {
+        "schemaId": { "const": "urn:ec:aidf:schema:knowledge:index:1" },
+        "owner": { "$ref": "urn:ec:aidf:schema:knowledge:owner:1" },
+        "entries": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "currentRevision", "revisions", "summary"],
+            "properties": {
+              "id": { "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/artifactId" },
+              "currentRevision": { "type": "integer", "minimum": 1 },
+              "summary": { "type": "string", "minLength": 1, "maxLength": 500 },
+              "revisions": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["revision", "path", "digest"],
+                  "properties": {
+                    "revision": { "type": "integer", "minimum": 1 },
+                    "path": { "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/repositoryRelativePath" },
+                    "digest": { "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/contentDigest" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "unevaluatedProperties": false
+}

@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ec:aidf:schema:knowledge:business-requirement:1",
+  "title": "Business requirement",
+  "type": "object",
+  "x-aidf-required-sections": ["Requirement", "Rationale", "Acceptance Intent"],
+  "allOf": [
+    { "$ref": "urn:ec:aidf:schema:knowledge:record:1" },
+    {
+      "required": ["statement", "stakeholders"],
+      "properties": {
+        "schemaId": { "const": "urn:ec:aidf:schema:knowledge:business-requirement:1" },
+        "recordKind": { "const": "business-requirement" },
+        "statement": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "stakeholders": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "minLength": 1, "maxLength": 200 }
+        }
+      }
+    }
+  ],
+  "unevaluatedProperties": false
+}

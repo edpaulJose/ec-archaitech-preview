@@ -1,0 +1,14 @@
+schemaId: urn:ec:aidf:schema:prompt:composition-profile:1
+schemaVersion: 1
+id: default-prompt-profile
+revision: 1
+lifecycleStatus: active
+authorityStatus: unverified
+provenance: { origin: human-input, sourceReferences: [docs/reference/prompt-security-and-precedence.md] }
+externalProviderHierarchy: provider-system-developer-safety-platform-precedes-airchitect
+airchitectOrder: [governance, authorization, task, approved-decisions, skill, prompt-instruction, context-knowledge-data, tool-output, output-requirements]
+governanceExactlyOnce: true
+conflictPolicy: fail-closed
+deduplicate: true
+planningSafeRecovery: true
+executionFailClosed: true

@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ec:aidf:schema:onboarding:manifest:1",
+  "title": "Incremental onboarding manifest",
+  "type": "object",
+  "allOf": [
+    { "$ref": "urn:ec:aidf:schema:common:artifact-envelope:1" },
+    {
+      "required": ["repositoryRevision", "inspectedScope", "includedRoots", "excludedScope", "coverage", "unansweredQuestions"],
+      "properties": {
+        "schemaId": { "const": "urn:ec:aidf:schema:onboarding:manifest:1" },
+        "repositoryRevision": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "inspectedScope": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "id"],
+          "properties": {
+            "kind": { "enum": ["repository", "domain", "feature", "repository-area"] },
+            "id": { "type": "string", "minLength": 1, "maxLength": 200 }
+          }
+        },
+        "includedRoots": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/repositoryRelativePath" }
+        },
+        "excludedScope": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["path", "reason"],
+            "properties": {
+              "path": { "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/repositoryRelativePath" },
+              "reason": { "type": "string", "minLength": 1, "maxLength": 1000 }
+            }
+          }
+        },
+        "coverage": { "enum": ["partial", "declared-scope-complete"] },
+        "unexploredScope": {
+          "type": "array",
+          "items": { "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/repositoryRelativePath" }
+        },
+        "unansweredQuestions": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1, "maxLength": 1000 }
+        }
+      }
+    }
+  ],
+  "unevaluatedProperties": false
+}

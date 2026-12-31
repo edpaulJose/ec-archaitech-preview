@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ec:aidf:schema:knowledge:owner:1",
+  "title": "Knowledge owner",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["level", "id"],
+  "properties": {
+    "level": { "enum": ["project", "domain", "feature", "task"] },
+    "id": { "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/artifactId" }
+  }
+}

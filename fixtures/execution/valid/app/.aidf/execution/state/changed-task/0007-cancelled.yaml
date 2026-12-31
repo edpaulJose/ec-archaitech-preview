@@ -1,0 +1,10 @@
+schemaId: urn:ec:aidf:schema:execution:task-state:1
+schemaVersion: 1
+id: changed-state-cancelled
+revision: 1
+task: { id: changed-task, revision: 1 }
+lifecycleState: cancelled
+approvalValidity: invalid
+approval: { id: change-approval, revision: 1 }
+throughEvent: { id: change-approval-invalidated, revision: 1 }
+recordedAt: 2026-11-02T09:01:00Z

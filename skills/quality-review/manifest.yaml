@@ -1,0 +1,45 @@
+schemaId: urn:ec:aidf:schema:skill:manifest:1
+schemaVersion: 1
+id: quality-review
+revision: 1
+lifecycleStatus: active
+authorityStatus: unverified
+provenance: { origin: human-input, sourceReferences: [docs/reference/verification-and-completion-contracts.md] }
+title: Quality Review
+summary: Independently assess criteria coverage, evidence, documentation, defects, and residual risk.
+category: review
+workflowDepths:
+  lightweight: Review the focused diff, required checks, and documentation impact for a low-risk task.
+  comprehensive: Review cross-cutting behavior, architecture, security, browser evidence, knowledge updates, and residual risk.
+  selectionFactors: [scope, risk, approved-requirements, cross-cutting-impact, user-impact, security-impact]
+selection:
+  triggers: [Implementation evidence is ready for independent review.]
+  nonTriggers: [No implementation or verification evidence exists.]
+  riskSignals: [Skipped checks, known failures, cross-domain impact, security or user-facing risk.]
+preconditions:
+  contextManifestRequired: true
+  validApprovalRequired: true
+  activeExecutionRequired: false
+  conditions: [Changed-file inventory, verification results, failures, blockers, and documentation disposition are available.]
+inputs:
+  - { name: task-evidence, artifactKind: verification-run, required: true, representation: full, reason: Assess actual criterion evidence. }
+  - { name: change-set, artifactKind: source-change-set, required: true, representation: reference-only, reason: Inspect the approved implementation. }
+outputs:
+  - { name: review-report, artifactKind: quality-review-report, required: true, representation: full, reason: "Recommend human review, changes, or blocking.", authorityCeiling: unverified }
+context: { hierarchy: [project, domain, feature, task], dependencyExpansion: declared-only, unrestrictedLoading: false, inclusionReasonsRequired: true }
+permissions:
+  requiredOperations: [read-files, run-local-checks, git-status, git-diff]
+  prohibitedOperations: [create-files, modify-files, delete-files, git-commit, git-push, publish, deploy]
+  requiredCapabilities: [independent-review]
+approvalPolicy: task-approval-required
+verification: [Every acceptance criterion has evidence or a visible gap, and the report does not claim human acceptance.]
+failure:
+  - { condition: Required evidence is missing., disposition: record-verification-failure }
+  - { condition: A blocking defect is found., disposition: report-blocker }
+composition:
+  mandatory: []
+  optional: []
+  conditional:
+    - { skill: { id: browser-verification, revision: 1 }, relationship: may-follow, when: "The task has browser-facing acceptance criteria." }
+instructionDocument: skills/quality-review/SKILL.md
+referenceIndex: skills/quality-review/references/index.yaml

@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ec:aidf:schema:security:agent-environment-contract:1",
+  "title": "AIDF agent environment contract",
+  "type": "object",
+  "allOf": [
+    { "$ref": "urn:ec:aidf:schema:common:artifact-envelope:1" },
+    {
+      "type": "object",
+      "required": ["environmentFile", "variables"],
+      "properties": {
+        "schemaId": {
+          "const": "urn:ec:aidf:schema:security:agent-environment-contract:1"
+        },
+        "environmentFile": { "const": ".aidf/agent.env" },
+        "exampleFile": { "const": ".aidf/agent.env.example" },
+        "variables": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "required", "secret", "purpose"],
+            "properties": {
+              "name": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]*$" },
+              "required": { "type": "boolean" },
+              "secret": { "type": "boolean" },
+              "purpose": { "type": "string", "minLength": 1, "maxLength": 500 }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "unevaluatedProperties": false
+}

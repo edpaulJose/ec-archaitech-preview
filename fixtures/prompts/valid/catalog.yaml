@@ -1,0 +1,9 @@
+schemaId: urn:ec:aidf:schema:prompt:catalog:1
+schemaVersion: 1
+id: fixture-prompt-catalog
+revision: 1
+lifecycleStatus: active
+authorityStatus: unverified
+provenance: { origin: source-inspection, sourceReferences: [prompts/catalog.yaml] }
+prompts:
+  - { id: core-governance, currentRevision: 1, revisions: [{ revision: 1, manifest: prompts/governance/core-governance/revisions/0001/manifest.yaml, document: prompts/governance/core-governance/revisions/0001/PROMPT.md }] }

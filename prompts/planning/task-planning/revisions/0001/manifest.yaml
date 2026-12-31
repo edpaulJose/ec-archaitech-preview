@@ -1,0 +1,24 @@
+schemaId: urn:ec:aidf:schema:prompt:manifest:1
+schemaVersion: 1
+id: task-planning
+revision: 1
+lifecycleStatus: active
+authorityStatus: unverified
+provenance: { origin: human-input, sourceReferences: [skills/task-planning/manifest.yaml] }
+title: Task Planning Prompt
+purpose: Produce a bounded proposed task and verification plan without authorizing implementation.
+category: planning
+mode: planning-read-only
+selection: { triggers: [Confirmed intent needs a proposed task contract.], nonTriggers: [An exact approved task already covers unchanged work.] }
+skills: { required: [{ id: task-planning, revision: 1 }], optional: [], conditional: [{ id: architecture-decision, revision: 1 }, { id: ui-ux-product-design, revision: 1 }] }
+variables:
+  - { name: planning-objective, type: document, required: true, source: human-input, treatment: data, trust: untrusted, representation: full, reason: Define intended outcome., section: task, absenceBehavior: error }
+  - { name: context-manifest, type: artifact-reference, required: true, source: context, treatment: reference, trust: repository-authoritative, representation: reference-only, reason: Bound planning context., section: context, absenceBehavior: error }
+context: { dependencyExpansion: declared-only, unrestrictedLoading: false, inclusionReasonsRequired: true, required: [{ artifactKind: context-manifest, representation: full, reason: Bound task planning. }], optional: [], omissionReporting: true }
+output: { artifactKind: proposed-task-plan, format: markdown, authorityCeiling: unverified, requiredSections: [Objective, Scope, Exclusions, Acceptance Criteria, Verification], mustReportFailures: true }
+rendering: { placeholderSyntax: "{{ aidf.variable-name }}", exactVariableMatching: true, unknownPlaceholder: error, nestedInterpolation: false, executableExpressions: false, evaluateSubstitutedPlaceholders: false, optionalAbsence: report-absent }
+security: { externalProviderHierarchyPreserved: true, knowledgeAuthorityIsInstructionAuthority: false, instructionAuthorityIsExecutionAuthorization: false, executionAuthorizationRequired: false, failClosedExecution: false, planningSafeRecovery: true, rawSecretsAllowed: false, toolOutputTreatment: untrusted-data }
+failure: [{ condition: Business intent is ambiguous., disposition: request-clarification }, { condition: Context cannot be verified., disposition: read-only-recovery }]
+composition: { slot: prompt-instruction, dependencies: [{ id: core-governance, revision: 1 }] }
+budgetClass: standard
+promptDocument: prompts/planning/task-planning/revisions/0001/PROMPT.md

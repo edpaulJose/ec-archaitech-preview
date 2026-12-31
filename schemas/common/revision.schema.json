@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ec:aidf:schema:common:revision:1",
+  "title": "AIDF supersession",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["previous", "rationale"],
+  "properties": {
+    "previous": {
+      "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/artifactReference"
+    },
+    "rationale": { "type": "string", "minLength": 1, "maxLength": 2000 }
+  }
+}

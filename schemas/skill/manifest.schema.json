@@ -1,0 +1,125 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ec:aidf:schema:skill:manifest:1",
+  "title": "Canonical reusable skill manifest",
+  "type": "object",
+  "allOf": [
+    { "$ref": "urn:ec:aidf:schema:common:artifact-envelope:1" },
+    {
+      "required": ["title", "summary", "category", "workflowDepths", "selection", "preconditions", "inputs", "outputs", "context", "permissions", "approvalPolicy", "verification", "failure", "composition", "instructionDocument", "referenceIndex"],
+      "properties": {
+        "schemaId": { "const": "urn:ec:aidf:schema:skill:manifest:1" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "summary": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "category": { "enum": ["context", "planning", "architecture", "design", "implementation", "verification", "review"] },
+        "workflowDepths": {
+          "type": "object", "additionalProperties": false, "required": ["lightweight", "comprehensive", "selectionFactors"],
+          "properties": {
+            "lightweight": { "type": "string", "minLength": 1, "maxLength": 1000 },
+            "comprehensive": { "type": "string", "minLength": 1, "maxLength": 1000 },
+            "selectionFactors": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "enum": ["scope", "risk", "approved-requirements", "cross-cutting-impact", "user-impact", "security-impact"] } }
+          }
+        },
+        "selection": {
+          "type": "object", "additionalProperties": false, "required": ["triggers", "nonTriggers"],
+          "properties": {
+            "triggers": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1, "maxLength": 500 } },
+            "nonTriggers": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1, "maxLength": 500 } },
+            "riskSignals": { "type": "array", "items": { "type": "string", "minLength": 1, "maxLength": 500 } }
+          }
+        },
+        "preconditions": {
+          "type": "object", "additionalProperties": false, "required": ["contextManifestRequired", "validApprovalRequired", "activeExecutionRequired", "conditions"],
+          "properties": {
+            "contextManifestRequired": { "type": "boolean" },
+            "validApprovalRequired": { "type": "boolean" },
+            "activeExecutionRequired": { "type": "boolean" },
+            "conditions": { "type": "array", "items": { "type": "string", "minLength": 1, "maxLength": 1000 } }
+          }
+        },
+        "inputs": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/io" } },
+        "outputs": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/output" } },
+        "context": {
+          "type": "object", "additionalProperties": false, "required": ["hierarchy", "dependencyExpansion", "unrestrictedLoading", "inclusionReasonsRequired"],
+          "properties": {
+            "hierarchy": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "enum": ["project", "domain", "feature", "task"] } },
+            "dependencyExpansion": { "const": "declared-only" },
+            "unrestrictedLoading": { "const": false },
+            "inclusionReasonsRequired": { "const": true }
+          }
+        },
+        "permissions": {
+          "type": "object", "additionalProperties": false, "required": ["requiredOperations", "prohibitedOperations", "requiredCapabilities"],
+          "properties": {
+            "requiredOperations": { "type": "array", "uniqueItems": true, "items": { "$ref": "urn:ec:aidf:schema:execution:authorization-boundary:1#/$defs/operation" } },
+            "prohibitedOperations": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "urn:ec:aidf:schema:execution:authorization-boundary:1#/$defs/operation" } },
+            "requiredCapabilities": { "type": "array", "uniqueItems": true, "items": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" } }
+          }
+        },
+        "approvalPolicy": { "enum": ["planning-read-only", "task-approval-required", "human-confirmation-required", "sensitive-operation-explicit"] },
+        "verification": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1, "maxLength": 1000 } },
+        "failure": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/failure" } },
+        "composition": {
+          "type": "object", "additionalProperties": false, "required": ["mandatory", "optional", "conditional"],
+          "properties": {
+            "mandatory": { "type": "array", "items": { "$ref": "#/$defs/skillDependency" } },
+            "optional": { "type": "array", "items": { "$ref": "#/$defs/skillDependency" } },
+            "conditional": { "type": "array", "items": { "$ref": "#/$defs/conditionalDependency" } }
+          }
+        },
+        "instructionDocument": { "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/repositoryRelativePath" },
+        "referenceIndex": { "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/repositoryRelativePath" }
+      }
+    }
+  ],
+  "$defs": {
+    "io": {
+      "type": "object", "additionalProperties": false, "required": ["name", "artifactKind", "required", "representation", "reason"],
+      "properties": {
+        "name": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+        "artifactKind": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+        "required": { "type": "boolean" },
+        "representation": { "enum": ["full", "summary", "index", "reference-only"] },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 500 }
+      }
+    },
+    "output": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "artifactKind", "required", "representation", "reason", "authorityCeiling"],
+      "properties": {
+        "name": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+        "artifactKind": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+        "required": { "type": "boolean" },
+        "representation": { "enum": ["full", "summary", "index", "reference-only"] },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "authorityCeiling": { "const": "unverified" }
+      }
+    },
+    "failure": {
+      "type": "object", "additionalProperties": false, "required": ["condition", "disposition"],
+      "properties": {
+        "condition": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "disposition": { "enum": ["request-clarification", "report-context-gap", "report-contradiction", "report-blocker", "propose-task-revision", "request-reapproval", "record-verification-failure", "stop-without-modification"] }
+      }
+    },
+    "skillDependency": {
+      "type": "object", "additionalProperties": false, "required": ["skill", "relationship"],
+      "properties": {
+        "skill": { "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/artifactReference" },
+        "relationship": { "enum": ["requires", "may-follow", "produces-for", "reviewed-by", "verified-by"] }
+      }
+    },
+    "conditionalDependency": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["skill", "relationship", "when"],
+      "properties": {
+        "skill": { "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/artifactReference" },
+        "relationship": { "enum": ["requires", "may-follow", "produces-for", "reviewed-by", "verified-by"] },
+        "when": { "type": "string", "minLength": 1, "maxLength": 500 }
+      }
+    }
+  },
+  "unevaluatedProperties": false
+}

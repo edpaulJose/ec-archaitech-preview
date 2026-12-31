@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ec:aidf:schema:knowledge:data-model:1",
+  "title": "Data model",
+  "type": "object",
+  "x-aidf-required-sections": ["Entities", "Relationships", "Invariants"],
+  "allOf": [
+    { "$ref": "urn:ec:aidf:schema:knowledge:record:1" },
+    {
+      "required": ["entities"],
+      "properties": {
+        "schemaId": { "const": "urn:ec:aidf:schema:knowledge:data-model:1" },
+        "recordKind": { "const": "data-model" },
+        "entities": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "minLength": 1, "maxLength": 200 }
+        }
+      }
+    }
+  ],
+  "unevaluatedProperties": false
+}

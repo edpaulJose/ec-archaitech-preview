@@ -1,0 +1,15 @@
+schemaId: urn:ec:aidf:schema:execution:verification-plan:1
+schemaVersion: 1
+id: request-intake-verification-plan
+revision: 1
+lifecycleStatus: active
+authorityStatus: unverified
+provenance: { origin: human-input, sourceReferences: [{ id: request-intake-task, revision: 1 }] }
+task: { id: request-intake-task, revision: 1 }
+checks:
+  - id: request-form-check
+    criterion: request-form-criterion
+    type: review
+    purpose: Review applicable states and viewports.
+    expectedOutcome: Evidence covers desktop, mobile, keyboard, console, and accessibility.
+    evidenceRequirement: human-observed

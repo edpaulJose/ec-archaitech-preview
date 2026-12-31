@@ -1,0 +1,16 @@
+schemaId: urn:ec:aidf:schema:skill:reference-index:1
+schemaVersion: 1
+id: task-planning-references
+revision: 1
+lifecycleStatus: active
+authorityStatus: unverified
+provenance: { origin: human-input, sourceReferences: [skills/task-planning/manifest.yaml] }
+skill: { id: task-planning, revision: 1 }
+recursiveExpansion: false
+references:
+  - id: proportional-planning
+    path: skills/task-planning/references/core/proportional-planning.md
+    tier: core
+    summary: Risk-proportional task and evidence design.
+    selectionConditions: [Always load when applying Task Planning.]
+    dependsOn: []

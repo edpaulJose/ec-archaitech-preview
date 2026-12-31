@@ -1,0 +1,10 @@
+schemaId: urn:ec:aidf:schema:execution:task-state:1
+schemaVersion: 1
+id: retry-state-completed
+revision: 1
+task: { id: retry-task, revision: 1 }
+lifecycleState: completed
+approvalValidity: closed
+approval: { id: retry-approval, revision: 1 }
+throughEvent: { id: retry-completed, revision: 1 }
+recordedAt: 2026-11-02T08:06:00Z

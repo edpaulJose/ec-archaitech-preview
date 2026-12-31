@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ec:aidf:schema:knowledge:record:1",
+  "title": "Knowledge record base",
+  "type": "object",
+  "allOf": [
+    { "$ref": "urn:ec:aidf:schema:common:artifact-envelope:1" },
+    {
+      "required": ["recordKind", "title", "owner", "maintenance", "freshness"],
+      "properties": {
+        "recordKind": { "type": "string", "minLength": 1 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "owner": { "$ref": "urn:ec:aidf:schema:knowledge:owner:1" },
+        "maintenance": { "$ref": "urn:ec:aidf:schema:knowledge:maintenance:1" },
+        "freshness": { "$ref": "urn:ec:aidf:schema:knowledge:freshness:1" },
+        "sourceEvidence": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "urn:ec:aidf:schema:knowledge:source-reference:1" }
+        },
+        "relationships": {
+          "type": "array",
+          "items": { "$ref": "urn:ec:aidf:schema:knowledge:relationship:1" }
+        },
+        "revisionLink": { "$ref": "urn:ec:aidf:schema:knowledge:revision-link:1" }
+      }
+    },
+    {
+      "if": {
+        "properties": { "revision": { "type": "integer", "minimum": 2 } },
+        "required": ["revision"]
+      },
+      "then": {
+        "properties": { "revisionLink": true },
+        "required": ["revisionLink"]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "authorityStatus": { "enum": ["human-confirmed", "approved", "disputed"] }
+        },
+        "required": ["authorityStatus"]
+      },
+      "then": {
+        "properties": {
+          "maintenance": {
+            "type": "object",
+            "properties": {
+              "updatePolicy": { "enum": ["propose-only", "human-review-required"] }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

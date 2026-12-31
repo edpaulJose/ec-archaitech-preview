@@ -1,0 +1,13 @@
+schemaId: urn:ec:aidf:schema:execution:finding:1
+schemaVersion: 1
+id: {{ template.finding-id }}
+revision: 1
+lifecycleStatus: draft
+authorityStatus: unverified
+provenance: { origin: source-inspection, sourceReferences: [{ id: {{ template.verification-run-id }}, revision: 1 }] }
+task: { id: {{ template.task-id }}, revision: 1 }
+kind: knowledge-update
+summary: "{{ template.finding-summary }}"
+affectedKnowledge: [{ id: {{ template.requirement-id }}, revision: 1 }]
+disposition: deferred-with-reason
+reason: Requires human review before knowledge update.

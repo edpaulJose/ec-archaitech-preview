@@ -1,0 +1,68 @@
+cases:
+  - id: approved-output
+    base: skills/context-discovery/manifest.yaml
+    path: outputs.0.authorityCeiling
+    value: approved
+    expected: VALIDATION_CONST
+  - id: unrestricted-context
+    base: skills/context-discovery/manifest.yaml
+    path: context.unrestrictedLoading
+    value: true
+    expected: VALIDATION_CONST
+  - id: recursive-context
+    base: skills/context-discovery/manifest.yaml
+    path: context.dependencyExpansion
+    value: recursive
+    expected: VALIDATION_CONST
+  - id: unknown-operation
+    base: skills/implementation/manifest.yaml
+    path: permissions.requiredOperations.0
+    value: all-operations
+    expected: VALIDATION_ENUM
+  - id: implementation-without-approval
+    base: skills/implementation/manifest.yaml
+    path: preconditions.validApprovalRequired
+    value: false
+    integrity: IMPLEMENTATION_APPROVAL_REQUIRED
+  - id: traversing-document-path
+    base: skills/task-planning/manifest.yaml
+    path: instructionDocument
+    value: ../SKILL.md
+    expected: VALIDATION_PATTERN
+  - id: missing-reference
+    base: skills/context-discovery/references/index.yaml
+    path: references.0.path
+    value: skills/context-discovery/references/core/missing.md
+    integrity: REFERENCE_PATH_NOT_FOUND
+  - id: document-revision-mismatch
+    base: skills/context-discovery/SKILL.md
+    format: markdown
+    path: skill.revision
+    value: 2
+    integrity: DOCUMENT_SKILL_MISMATCH
+  - id: missing-skill-dependency
+    base: skills/task-planning/manifest.yaml
+    path: composition.conditional.0.skill.id
+    value: missing-skill
+    integrity: SKILL_DEPENDENCY_NOT_FOUND
+  - id: composition-cycle
+    base: skills/context-discovery/manifest.yaml
+    path: composition.mandatory
+    value:
+      - { skill: { id: quality-review, revision: 1 }, relationship: requires }
+    integrity: COMPOSITION_CYCLE
+  - id: unconditional-conditional-reference
+    base: skills/ui-ux-product-design/references/index.yaml
+    path: references.2.selectionConditions
+    value: [Always load this conditional reference.]
+    integrity: CONDITIONAL_REFERENCE_UNBOUNDED
+  - id: browser-without-plan
+    base: skills/browser-verification/manifest.yaml
+    path: inputs.0.name
+    value: unrelated-input
+    integrity: BROWSER_PLAN_REQUIRED
+  - id: review-claims-completion
+    base: skills/quality-review/manifest.yaml
+    path: outputs.0.artifactKind
+    value: completion-decision
+    integrity: QUALITY_REVIEW_COMPLETION_AUTHORITY

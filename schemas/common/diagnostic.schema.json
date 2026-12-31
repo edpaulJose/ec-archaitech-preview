@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ec:aidf:schema:common:diagnostic:1",
+  "title": "AIDF validation diagnostic",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["code", "message", "source", "instancePath", "schemaPath"],
+  "properties": {
+    "code": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]+$" },
+    "message": { "type": "string", "minLength": 1 },
+    "source": { "type": "string", "minLength": 1 },
+    "instancePath": { "type": "string" },
+    "schemaPath": { "type": "string" },
+    "schemaId": { "type": "string", "pattern": "^urn:ec:aidf:schema:" }
+  }
+}

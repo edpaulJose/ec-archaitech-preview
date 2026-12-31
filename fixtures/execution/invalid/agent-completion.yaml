@@ -1,0 +1,20 @@
+schemaId: urn:ec:aidf:schema:execution:completion-decision:1
+schemaVersion: 1
+eventId: invalid-agent-completion
+streamId: invalid-stream
+sequence: 2
+recordedAt: 2026-11-02T10:01:00Z
+actor: { type: agent, id: example-agent }
+eventType: completion-decided
+task: { id: retry-task, revision: 1 }
+approval: { id: retry-approval, revision: 1 }
+provenance: { origin: generated-inference, sourceReferences: [{ id: retry-verification-run, revision: 1 }] }
+verificationRuns: [{ id: retry-verification-run, revision: 1 }]
+criteria: [{ criterion: retry-criterion, disposition: satisfied, evidence: [{ id: documentation-evidence, revision: 1 }] }]
+documentationUpdates: [{ record: { id: execution-knowledge, revision: 1 }, disposition: revised }]
+knownFailures: []
+blockers: []
+residualRisks: []
+decision: accepted
+rationale: Agent cannot accept completion.
+resultingState: completed

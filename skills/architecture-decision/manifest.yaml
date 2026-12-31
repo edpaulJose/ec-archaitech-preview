@@ -1,0 +1,44 @@
+schemaId: urn:ec:aidf:schema:skill:manifest:1
+schemaVersion: 1
+id: architecture-decision
+revision: 1
+lifecycleStatus: active
+authorityStatus: unverified
+provenance: { origin: human-input, sourceReferences: [docs/reference/knowledge-authority-and-maintenance.md] }
+title: Architecture Decision
+summary: Compare material technical alternatives and propose an append-only knowledge decision.
+category: architecture
+workflowDepths:
+  lightweight: Record a local reversible choice with focused alternatives and consequences.
+  comprehensive: Analyze cross-system constraints, dependencies, risks, migration, and long-term consequences.
+  selectionFactors: [scope, risk, cross-cutting-impact, security-impact]
+selection:
+  triggers: [A significant technical choice lacks an approved decision.]
+  nonTriggers: [An applicable approved decision already governs the task.]
+  riskSignals: [Irreversibility, data impact, security impact, cross-package coupling.]
+preconditions:
+  contextManifestRequired: true
+  validApprovalRequired: false
+  activeExecutionRequired: false
+  conditions: [Decision question and constraints are explicit.]
+inputs:
+  - { name: decision-context, artifactKind: architecture-context, required: true, representation: full, reason: Define the decision boundary. }
+  - { name: existing-decisions, artifactKind: knowledge-decision, required: false, representation: index, reason: Avoid contradiction or duplicate authority. }
+outputs:
+  - { name: proposed-decision, artifactKind: knowledge-decision, required: true, representation: full, reason: Present alternatives and consequences for human confirmation., authorityCeiling: unverified }
+context: { hierarchy: [project, domain, feature, task], dependencyExpansion: declared-only, unrestrictedLoading: false, inclusionReasonsRequired: true }
+permissions:
+  requiredOperations: [read-files]
+  prohibitedOperations: [modify-files, delete-files, git-commit, git-push, publish, deploy]
+  requiredCapabilities: [architecture-analysis]
+approvalPolicy: human-confirmation-required
+verification: [Alternatives, evidence, constraints, consequences, and supersession effects are explicit.]
+failure:
+  - { condition: Approved decisions conflict., disposition: report-contradiction }
+  - { condition: Evidence is insufficient for a recommendation., disposition: request-clarification }
+composition:
+  mandatory: []
+  optional: [{ skill: { id: context-discovery, revision: 1 }, relationship: may-follow }]
+  conditional: []
+instructionDocument: skills/architecture-decision/SKILL.md
+referenceIndex: skills/architecture-decision/references/index.yaml

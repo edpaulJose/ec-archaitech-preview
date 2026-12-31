@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ec:aidf:schema:knowledge:feature:1",
+  "title": "Feature knowledge",
+  "type": "object",
+  "x-aidf-required-sections": ["User Value", "Capabilities", "States"],
+  "allOf": [
+    { "$ref": "urn:ec:aidf:schema:knowledge:record:1" },
+    {
+      "required": ["domainReferences", "capabilities"],
+      "properties": {
+        "schemaId": { "const": "urn:ec:aidf:schema:knowledge:feature:1" },
+        "recordKind": { "const": "feature" },
+        "domainReferences": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/artifactReference" }
+        },
+        "capabilities": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "minLength": 1, "maxLength": 300 }
+        }
+      }
+    }
+  ],
+  "unevaluatedProperties": false
+}

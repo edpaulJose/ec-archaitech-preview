@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ec:aidf:schema:context:report:1",
+  "title": "Context inclusion and exclusion report",
+  "type": "object",
+  "allOf": [
+    { "$ref": "urn:ec:aidf:schema:common:artifact-envelope:1" },
+    {
+      "required": ["manifest", "included", "excluded", "unresolved", "disputed"],
+      "properties": {
+        "schemaId": { "const": "urn:ec:aidf:schema:context:report:1" },
+        "manifest": { "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/artifactReference" },
+        "included": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["record", "representation", "reason"],
+            "properties": {
+              "record": { "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/artifactReference" },
+              "representation": { "enum": ["full", "summary", "index", "reference-only"] },
+              "reason": { "type": "string", "minLength": 1, "maxLength": 1000 }
+            }
+          }
+        },
+        "excluded": {
+          "type": "array",
+          "items": { "$ref": "urn:ec:aidf:schema:context:manifest:1#/$defs/excludedEntry" }
+        },
+        "unresolved": {
+          "type": "array",
+          "items": { "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/artifactReference" }
+        },
+        "disputed": {
+          "type": "array",
+          "items": { "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/artifactReference" }
+        }
+      }
+    }
+  ],
+  "unevaluatedProperties": false
+}

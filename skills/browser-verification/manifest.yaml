@@ -1,0 +1,45 @@
+schemaId: urn:ec:aidf:schema:skill:manifest:1
+schemaVersion: 1
+id: browser-verification
+revision: 1
+lifecycleStatus: active
+authorityStatus: unverified
+provenance: { origin: human-input, sourceReferences: [docs/reference/verification-and-completion-contracts.md] }
+title: Browser Verification
+summary: Define risk-based rendered, interaction, responsive, console, and accessibility evidence.
+category: verification
+workflowDepths:
+  lightweight: Exercise only affected interactions and applicable viewports with focused console and accessibility checks.
+  comprehensive: Exercise approved desktop, tablet, mobile, keyboard, touch, state, console, and accessibility matrices.
+  selectionFactors: [scope, risk, approved-requirements, user-impact]
+selection:
+  triggers: [The approved task has browser-facing behavior or visual acceptance criteria.]
+  nonTriggers: [The task is backend-only or has no rendered interface impact.]
+  riskSignals: [Responsive layout change, critical journey, keyboard interaction, complex states, accessibility impact.]
+preconditions:
+  contextManifestRequired: true
+  validApprovalRequired: true
+  activeExecutionRequired: true
+  conditions: [Implementation exists and the verification plan defines applicable checks.]
+inputs:
+  - { name: verification-plan, artifactKind: verification-plan, required: true, representation: full, reason: Bound the browser matrix and evidence. }
+  - { name: implemented-interface, artifactKind: source-change-set, required: true, representation: reference-only, reason: Identify the interface under review. }
+outputs:
+  - { name: verification-run, artifactKind: verification-run, required: true, representation: full, reason: Record actual outcomes and skipped checks., authorityCeiling: unverified }
+  - { name: visual-findings, artifactKind: execution-finding, required: false, representation: full, reason: Record defects without silently expanding implementation., authorityCeiling: unverified }
+context: { hierarchy: [project, domain, feature, task], dependencyExpansion: declared-only, unrestrictedLoading: false, inclusionReasonsRequired: true }
+permissions:
+  requiredOperations: [read-files, run-local-checks]
+  prohibitedOperations: [delete-files, git-commit, git-push, publish, deploy]
+  requiredCapabilities: [browser-rendering, viewport-control, interaction-inspection, console-inspection, accessibility-inspection]
+approvalPolicy: task-approval-required
+verification: [Applicable checks run or record skip reasons, and automated accessibility findings are not presented as complete accessibility verification.]
+failure:
+  - { condition: Required browser environment is unavailable., disposition: report-blocker }
+  - { condition: A defect requires material scope change., disposition: propose-task-revision }
+composition:
+  mandatory: []
+  optional: [{ skill: { id: ui-ux-product-design, revision: 1 }, relationship: may-follow }]
+  conditional: []
+instructionDocument: skills/browser-verification/SKILL.md
+referenceIndex: skills/browser-verification/references/index.yaml

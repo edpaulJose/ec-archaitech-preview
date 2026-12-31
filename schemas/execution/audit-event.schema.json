@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ec:aidf:schema:execution:audit-event:1",
+  "title": "Append-only execution audit event",
+  "type": "object",
+  "required": ["schemaId", "schemaVersion", "eventId", "streamId", "sequence", "recordedAt", "actor", "eventType", "provenance"],
+  "properties": {
+    "schemaId": { "type": "string", "pattern": "^urn:ec:aidf:schema:execution:[a-z0-9-]+:1$" },
+    "schemaVersion": { "const": 1 },
+    "eventId": { "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/artifactId" },
+    "streamId": { "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/artifactId" },
+    "sequence": { "type": "integer", "minimum": 1 },
+    "recordedAt": { "type": "string", "format": "date-time" },
+    "actor": { "$ref": "urn:ec:aidf:schema:execution:actor-reference:1" },
+    "eventType": { "type": "string", "minLength": 1, "maxLength": 64 },
+    "task": { "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/artifactReference" },
+    "causedBy": { "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/artifactReference" },
+    "correlationId": { "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/artifactId" },
+    "provenance": { "$ref": "urn:ec:aidf:schema:common:provenance:1" },
+    "correction": {
+      "type": "object", "additionalProperties": false, "required": ["corrects", "rationale"],
+      "properties": {
+        "corrects": { "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/artifactReference" },
+        "rationale": { "type": "string", "minLength": 1, "maxLength": 2000 }
+      }
+    }
+  }
+}

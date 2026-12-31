@@ -1,0 +1,13 @@
+schemaId: urn:ec:aidf:schema:execution:audit-index:1
+schemaVersion: 1
+id: invalid-audit-index
+revision: 1
+lifecycleStatus: active
+authorityStatus: unverified
+provenance: { origin: source-inspection, sourceReferences: [.aidf/execution] }
+streamId: invalid-stream
+lastSequence: 3
+events:
+  - { sequence: 2, event: { id: second-event, revision: 1 }, eventType: execution-started, path: .aidf/execution/audit/events/second.yaml }
+  - { sequence: 1, event: { id: first-event, revision: 1 }, eventType: task-approved, path: .aidf/execution/audit/events/first.yaml }
+  - { sequence: 2, event: { id: duplicate-event, revision: 1 }, eventType: execution-blocked, path: .aidf/execution/audit/events/duplicate.yaml }

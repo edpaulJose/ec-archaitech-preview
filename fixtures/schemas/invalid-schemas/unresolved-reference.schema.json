@@ -1,0 +1,5 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ec:aidf:schema:test:unresolved:1",
+  "$ref": "urn:ec:aidf:schema:test:missing:1"
+}

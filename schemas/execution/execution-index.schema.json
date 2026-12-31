@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ec:aidf:schema:execution:index:1",
+  "title": "Current execution projection index",
+  "type": "object",
+  "allOf": [
+    { "$ref": "urn:ec:aidf:schema:common:artifact-envelope:1" },
+    {
+      "required": ["milestones", "phases", "tasks", "currentStates"],
+      "properties": {
+        "schemaId": { "const": "urn:ec:aidf:schema:execution:index:1" },
+        "milestones": { "type": "array", "items": { "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/artifactReference" } },
+        "phases": { "type": "array", "items": { "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/artifactReference" } },
+        "tasks": { "type": "array", "items": { "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/artifactReference" } },
+        "currentStates": { "type": "array", "items": { "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/artifactReference" } },
+        "activeExecution": {
+          "type": "object", "additionalProperties": false, "required": ["task", "state", "approval", "owner"],
+          "properties": {
+            "task": { "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/artifactReference" },
+            "state": { "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/artifactReference" },
+            "approval": { "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/artifactReference" },
+            "owner": { "$ref": "urn:ec:aidf:schema:execution:actor-reference:1" }
+          }
+        }
+      }
+    }
+  ],
+  "unevaluatedProperties": false
+}

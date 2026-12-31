@@ -1,0 +1,42 @@
+schemaId: urn:ec:aidf:schema:skill:manifest:1
+schemaVersion: 1
+id: context-discovery
+revision: 1
+lifecycleStatus: active
+authorityStatus: unverified
+provenance: { origin: human-input, sourceReferences: [docs/reference/context-contracts.md] }
+title: Context Discovery
+summary: Define bounded task context with explicit provenance, exclusions, gaps, and contradictions.
+category: context
+workflowDepths:
+  lightweight: Inspect declared indexes and direct task references for a small, low-risk scope.
+  comprehensive: Trace cross-domain dependencies, freshness, contradictions, and partial onboarding coverage.
+  selectionFactors: [scope, risk, approved-requirements, cross-cutting-impact]
+selection:
+  triggers: [Relevant task context is missing, stale, disputed, or needs an explicit manifest.]
+  nonTriggers: [A current approved context manifest already covers the required records.]
+  riskSignals: [Cross-domain scope, disputed knowledge, partial onboarding, stale summaries.]
+preconditions:
+  contextManifestRequired: false
+  validApprovalRequired: false
+  activeExecutionRequired: false
+  conditions: [Discovery scope is explicit and repository read access is permitted.]
+inputs:
+  - { name: discovery-scope, artifactKind: task-or-onboarding-scope, required: true, representation: full, reason: Bound what may be inspected. }
+  - { name: knowledge-indexes, artifactKind: knowledge-index, required: true, representation: index, reason: Locate relevant records without broad loading. }
+outputs:
+  - { name: context-manifest, artifactKind: context-manifest, required: true, representation: full, reason: Record bounded inclusions and exclusions., authorityCeiling: unverified }
+  - { name: context-gaps, artifactKind: knowledge-gap, required: false, representation: summary, reason: Preserve unresolved conditions., authorityCeiling: unverified }
+context: { hierarchy: [project, domain, feature, task], dependencyExpansion: declared-only, unrestrictedLoading: false, inclusionReasonsRequired: true }
+permissions:
+  requiredOperations: [read-files]
+  prohibitedOperations: [create-files, modify-files, delete-files, git-commit, git-push, publish, deploy]
+  requiredCapabilities: [knowledge-index-inspection]
+approvalPolicy: planning-read-only
+verification: [Every inclusion has a reason, exclusions remain visible, and exact revisions are retained.]
+failure:
+  - { condition: Required context is unavailable., disposition: report-context-gap }
+  - { condition: Authoritative records conflict., disposition: report-contradiction }
+composition: { mandatory: [], optional: [], conditional: [] }
+instructionDocument: skills/context-discovery/SKILL.md
+referenceIndex: skills/context-discovery/references/index.yaml

@@ -1,0 +1,21 @@
+# Non-authoritative scaffold: only an authenticated human can accept completion.
+schemaId: urn:ec:aidf:schema:execution:completion-decision:1
+schemaVersion: 1
+eventId: {{ template.completion-id }}
+streamId: {{ template.stream-id }}
+sequence: 2
+recordedAt: "{{ template.human-completion-timestamp }}"
+actor: { type: human, id: {{ template.human-actor-id }}, identityReference: { provider: "{{ template.identity-provider }}", subjectReference: "{{ template.identity-reference }}" } }
+eventType: completion-decided
+task: { id: {{ template.task-id }}, revision: 1 }
+approval: { id: {{ template.approval-id }}, revision: 1 }
+provenance: { origin: human-input, sourceReferences: [{ id: {{ template.verification-run-id }}, revision: 1 }] }
+verificationRuns: [{ id: {{ template.verification-run-id }}, revision: 1 }]
+criteria: [{ criterion: template-criterion, disposition: satisfied, evidence: [{ id: template-evidence, revision: 1 }] }]
+documentationUpdates: [{ record: { id: {{ template.requirement-id }}, revision: 1 }, disposition: no-change-required }]
+knownFailures: []
+blockers: []
+residualRisks: [Runtime enforcement remains separate.]
+decision: accepted
+rationale: "{{ template.human-completion-rationale }}"
+resultingState: completed

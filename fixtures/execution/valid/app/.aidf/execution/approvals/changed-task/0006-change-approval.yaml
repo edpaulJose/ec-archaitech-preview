@@ -1,0 +1,28 @@
+schemaId: urn:ec:aidf:schema:execution:approval-event:1
+schemaVersion: 1
+eventId: change-approval
+streamId: example-execution-stream
+sequence: 6
+recordedAt: 2026-11-02T09:00:00Z
+actor:
+  type: human
+  id: project-owner
+  identityReference: { provider: local-review, subjectReference: owner-reference }
+eventType: task-approved
+task: { id: changed-task, revision: 1 }
+provenance: { origin: human-input, sourceReferences: [{ id: changed-task, revision: 1 }] }
+authorization:
+  task:
+    id: changed-task
+    revision: 1
+    digest: { algorithm: sha256, value: eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee }
+  contextManifest:
+    id: change-context
+    revision: 1
+    digest: { algorithm: sha256, value: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb }
+  operations: [read-files, modify-files]
+  paths: [docs/reference/execution-contracts.md]
+  constraints: []
+  exclusions: [No implementation.]
+transition: { from: awaiting-approval, to: approved, reason: Original revision approved. }
+rationale: Approve revision one only.

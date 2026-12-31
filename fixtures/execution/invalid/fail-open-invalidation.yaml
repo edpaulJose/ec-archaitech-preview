@@ -1,0 +1,17 @@
+schemaId: urn:ec:aidf:schema:execution:approval-invalidation-event:1
+schemaVersion: 1
+eventId: fail-open-invalidation
+streamId: invalid-stream
+sequence: 2
+recordedAt: 2026-11-02T10:01:00Z
+actor: { type: system, id: policy-engine }
+eventType: approval-invalidated
+task: { id: changed-task, revision: 1 }
+approval: { id: change-approval, revision: 1 }
+replacementTask: { id: changed-task, revision: 2 }
+provenance: { origin: source-inspection, sourceReferences: [{ id: changed-task, revision: 2 }] }
+reason: task-revised
+changedFields: [scope]
+failClosed: false
+resultingState: cancelled
+rationale: This must fail closed.

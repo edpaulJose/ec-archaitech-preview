@@ -1,0 +1,16 @@
+schemaId: urn:ec:aidf:schema:skill:reference-index:1
+schemaVersion: 1
+id: context-discovery-references
+revision: 1
+lifecycleStatus: active
+authorityStatus: unverified
+provenance: { origin: human-input, sourceReferences: [skills/context-discovery/manifest.yaml] }
+skill: { id: context-discovery, revision: 1 }
+recursiveExpansion: false
+references:
+  - id: context-boundaries
+    path: skills/context-discovery/references/core/context-boundaries.md
+    tier: core
+    summary: Bounded progressive loading and provenance rules.
+    selectionConditions: [Always load when applying Context Discovery.]
+    dependsOn: []

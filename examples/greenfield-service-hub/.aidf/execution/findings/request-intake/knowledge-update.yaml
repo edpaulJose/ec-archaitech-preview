@@ -1,0 +1,12 @@
+schemaId: urn:ec:aidf:schema:execution:finding:1
+schemaVersion: 1
+id: request-intake-knowledge-finding
+revision: 1
+lifecycleStatus: active
+authorityStatus: unverified
+provenance: { origin: source-inspection, sourceReferences: [{ id: request-intake-verification-run, revision: 1 }] }
+task: { id: request-intake-task, revision: 1 }
+kind: knowledge-update
+summary: The state inventory remains consistent with the feature record.
+affectedKnowledge: [{ id: request-intake-feature, revision: 1 }]
+disposition: no-change-required

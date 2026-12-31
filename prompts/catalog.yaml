@@ -1,0 +1,18 @@
+schemaId: urn:ec:aidf:schema:prompt:catalog:1
+schemaVersion: 1
+id: canonical-prompt-catalog
+revision: 1
+lifecycleStatus: active
+authorityStatus: unverified
+provenance: { origin: human-input, sourceReferences: [urn:ec:aidf:task:M01-006:2] }
+prompts:
+  - { id: core-governance, currentRevision: 1, revisions: [{ revision: 1, manifest: prompts/governance/core-governance/revisions/0001/manifest.yaml, document: prompts/governance/core-governance/revisions/0001/PROMPT.md }] }
+  - { id: context-discovery, currentRevision: 1, revisions: [{ revision: 1, manifest: prompts/context/context-discovery/revisions/0001/manifest.yaml, document: prompts/context/context-discovery/revisions/0001/PROMPT.md }] }
+  - { id: task-planning, currentRevision: 1, revisions: [{ revision: 1, manifest: prompts/planning/task-planning/revisions/0001/manifest.yaml, document: prompts/planning/task-planning/revisions/0001/PROMPT.md }] }
+  - { id: architecture-decision, currentRevision: 1, revisions: [{ revision: 1, manifest: prompts/architecture/architecture-decision/revisions/0001/manifest.yaml, document: prompts/architecture/architecture-decision/revisions/0001/PROMPT.md }] }
+  - { id: ui-ux-product-design, currentRevision: 1, revisions: [{ revision: 1, manifest: prompts/design/ui-ux-product-design/revisions/0001/manifest.yaml, document: prompts/design/ui-ux-product-design/revisions/0001/PROMPT.md }] }
+  - { id: approved-implementation, currentRevision: 1, revisions: [{ revision: 1, manifest: prompts/implementation/approved-implementation/revisions/0001/manifest.yaml, document: prompts/implementation/approved-implementation/revisions/0001/PROMPT.md }] }
+  - { id: verification-reporting, currentRevision: 1, revisions: [{ revision: 1, manifest: prompts/verification/verification-reporting/revisions/0001/manifest.yaml, document: prompts/verification/verification-reporting/revisions/0001/PROMPT.md }] }
+  - { id: quality-review, currentRevision: 1, revisions: [{ revision: 1, manifest: prompts/review/quality-review/revisions/0001/manifest.yaml, document: prompts/review/quality-review/revisions/0001/PROMPT.md }] }
+  - { id: continuation-handoff, currentRevision: 1, revisions: [{ revision: 1, manifest: prompts/continuity/continuation-handoff/revisions/0001/manifest.yaml, document: prompts/continuity/continuation-handoff/revisions/0001/PROMPT.md }] }
+  - { id: escalation-reporting, currentRevision: 1, revisions: [{ revision: 1, manifest: prompts/escalation/escalation-reporting/revisions/0001/manifest.yaml, document: prompts/escalation/escalation-reporting/revisions/0001/PROMPT.md }] }

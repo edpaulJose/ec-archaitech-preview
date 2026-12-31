@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#101820">
+    <meta name="application-name" content="EC ArchAItect Workspace">
+    <meta name="description" content="EC ArchAItect — Think. Architect. Build. One workspace. Every project.">
+    <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+    <title>EC ArchAItect — Workspace</title>
+    <link rel="stylesheet" href="/assets/styles.css">
+    <script type="module" src="/assets/app.js"></script>
+  </head>
+  <body>
+    <div class="app-shell">
+      <aside class="sidebar" aria-label="Project navigation">
+        <a class="brand" href="/" aria-label="EC ArchAItect home">
+          <span><strong>EC ArchAItect</strong><small>Engineering workspace</small></span>
+        </a>
+        <div class="sidebar-heading"><span>YOUR PROJECTS</span><button id="add-project" class="icon-button" aria-label="Register project" title="Register project">+</button></div>
+        <nav id="project-list" class="project-list" aria-label="Registered projects"></nav>
+        <div class="sidebar-bottom"><span class="local-indicator"></span><span>Local only</span><span class="sidebar-spacer"></span><span id="project-count">0 projects</span></div>
+      </aside>
+      <main id="main-content" class="main-content" tabindex="-1">
+        <div class="loading-state" role="status">Loading your workspace…</div>
+      </main>
+    </div>
+    <footer class="app-footer"><span>EC ArchAItect</span><span>Think. Architect. Build.</span><span>Local-first engineering intelligence</span></footer>
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  </body>
+</html>

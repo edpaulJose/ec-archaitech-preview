@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ec:aidf:schema:execution:completion-decision:1",
+  "title": "Human task completion decision",
+  "type": "object",
+  "allOf": [
+    { "$ref": "urn:ec:aidf:schema:execution:audit-event:1" },
+    {
+      "required": ["task", "approval", "verificationRuns", "criteria", "documentationUpdates", "knownFailures", "blockers", "residualRisks", "decision", "rationale", "resultingState"],
+      "properties": {
+        "schemaId": { "const": "urn:ec:aidf:schema:execution:completion-decision:1" },
+        "eventType": { "const": "completion-decided" },
+        "task": { "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/artifactReference" },
+        "actor": {
+          "type": "object",
+          "properties": { "type": { "const": "human" }, "identityReference": true },
+          "required": ["type", "identityReference"]
+        },
+        "approval": { "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/artifactReference" },
+        "verificationRuns": { "type": "array", "minItems": 1, "items": { "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/artifactReference" } },
+        "criteria": {
+          "type": "array", "minItems": 1,
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["criterion", "disposition", "evidence"],
+            "properties": {
+              "criterion": { "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/artifactId" },
+              "disposition": { "enum": ["satisfied", "not-satisfied", "waived-by-human"] },
+              "evidence": { "type": "array", "minItems": 1, "items": { "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/artifactReference" } }
+            }
+          }
+        },
+        "documentationUpdates": {
+          "type": "array", "minItems": 1,
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["record", "disposition"],
+            "properties": {
+              "record": { "$ref": "urn:ec:aidf:schema:common:reference:1#/$defs/artifactReference" },
+              "disposition": { "enum": ["created", "revised", "superseded", "no-change-required", "deferred-with-reason"] },
+              "reason": { "type": "string", "minLength": 1, "maxLength": 2000 }
+            }
+          }
+        },
+        "knownFailures": { "type": "array", "items": { "type": "string", "minLength": 1, "maxLength": 2000 } },
+        "blockers": { "type": "array", "items": { "type": "string", "minLength": 1, "maxLength": 2000 } },
+        "residualRisks": { "type": "array", "items": { "type": "string", "minLength": 1, "maxLength": 2000 } },
+        "decision": { "enum": ["accepted", "rejected", "changes-requested"] },
+        "rationale": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "resultingState": { "enum": ["completed", "in-progress", "blocked"] }
+      }
+    },
+    {
+      "if": { "properties": { "decision": { "const": "accepted" } }, "required": ["decision"] },
+      "then": {
+        "properties": {
+          "resultingState": { "const": "completed" },
+          "blockers": { "type": "array", "maxItems": 0 }
+        }
+      }
+    }
+  ],
+  "unevaluatedProperties": false
+}

@@ -1,0 +1,141 @@
+import crypto from 'node:crypto';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+
+export const DELIVERY_SCHEMA = 'DELIVERY_READINESS-V1';
+export const FEEDBACK_SCHEMA = 'USER-FEEDBACK-V1';
+export const DELIVERY_STATUSES = Object.freeze(['NOT_READY', 'READY_FOR_USER_TESTING', 'USER_TESTING', 'DELIVERED', 'UNAVAILABLE']);
+export const FEEDBACK_CLASSES = Object.freeze(['DEFECT', 'CLARIFICATION', 'SCOPE_CHANGE']);
+
+const canonicalize = value => Array.isArray(value) ? value.map(canonicalize) : value && typeof value === 'object' ? Object.fromEntries(Object.keys(value).sort().map(key => [key, canonicalize(value[key])])) : value;
+const digest = value => crypto.createHash('sha256').update(JSON.stringify(canonicalize(value))).digest('hex');
+const now = () => new Date().toISOString();
+const binding = identity => {
+  const projectId = identity?.projectId, projectIdentityDigest = identity?.identityDigest ?? identity?.projectIdentityDigest, canonicalRepositoryRoot = identity?.repositoryRoot ?? identity?.canonicalRepositoryRoot;
+  if (!projectId || !projectIdentityDigest || !canonicalRepositoryRoot) throw new DeliveryContractError('DELIVERY_PROJECT_IDENTITY_REQUIRED');
+  return { projectId: String(projectId), projectIdentityDigest: String(projectIdentityDigest), canonicalRepositoryRoot: String(canonicalRepositoryRoot) };
+};
+const withoutDigest = value => Object.fromEntries(Object.entries(value).filter(([key]) => !['integrityDigest', 'feedbackDigest'].includes(key)));
+const recordDigest = value => digest(withoutDigest(value));
+const unique = values => [...new Set((values ?? []).map(String).filter(Boolean))].sort();
+
+export class DeliveryContractError extends Error { constructor(code, details = {}) { super(code); this.name = 'DeliveryContractError'; this.code = code; Object.assign(this, details); } }
+
+function strictKeys(value, allowed, code) { if (!value || typeof value !== 'object' || Object.keys(value).some(key => !allowed.includes(key))) throw new DeliveryContractError(code); }
+function evidence(value, expected) {
+  if (!Array.isArray(value)) throw new DeliveryContractError('DELIVERY_EVIDENCE_INVALID');
+  return value.map(item => {
+    strictKeys(item, ['reference', 'kind', 'digest', 'status', 'observedAt', 'projectId', 'projectIdentityDigest'], 'DELIVERY_EVIDENCE_UNKNOWN_FIELD');
+    if (!item.reference || !item.kind) throw new DeliveryContractError('DELIVERY_EVIDENCE_INVALID');
+    if (item.projectId != null && String(item.projectId) !== expected.projectId || item.projectIdentityDigest != null && String(item.projectIdentityDigest) !== expected.projectIdentityDigest) throw new DeliveryContractError('DELIVERY_EVIDENCE_PROJECT_MISMATCH');
+    const status = item.status ?? 'UNVERIFIED';
+    if (!['CURRENT', 'STALE', 'CONTRADICTORY', 'UNAVAILABLE', 'UNVERIFIED'].includes(status)) throw new DeliveryContractError('DELIVERY_EVIDENCE_STATUS_INVALID');
+    return { reference: String(item.reference), kind: String(item.kind), digest: item.digest == null ? null : String(item.digest), status, observedAt: item.observedAt == null ? null : String(item.observedAt), projectId: expected.projectId, projectIdentityDigest: expected.projectIdentityDigest };
+  });
+}
+
+export function validateDeliveryReadiness(record, projectIdentity) {
+  const expected = binding(projectIdentity);
+  strictKeys(record, ['schema', 'deliveryId', 'deliveryRevision', 'projectId', 'projectIdentityDigest', 'canonicalRepositoryRoot', 'planRevision', 'planDigest', 'implementationSnapshot', 'verificationResults', 'scopeComplianceEvidence', 'startupInstructions', 'knownLimitations', 'unresolvedIssues', 'artifactReferences', 'status', 'evidence', 'createdAt', 'updatedAt', 'integrityDigest'], 'DELIVERY_RECORD_UNKNOWN_FIELD');
+  if (record.schema !== DELIVERY_SCHEMA || record.projectId !== expected.projectId || record.projectIdentityDigest !== expected.projectIdentityDigest || record.canonicalRepositoryRoot !== expected.canonicalRepositoryRoot) throw new DeliveryContractError('DELIVERY_PROJECT_BINDING_MISMATCH');
+  if (!record.deliveryId || !Number.isInteger(record.deliveryRevision) || !DELIVERY_STATUSES.includes(record.status) || !record.planDigest || !record.planRevision) throw new DeliveryContractError('DELIVERY_RECORD_INVALID');
+  if (record.integrityDigest !== recordDigest(record)) throw new DeliveryContractError('DELIVERY_INTEGRITY_INVALID');
+  evidence(record.evidence, expected);
+  return record;
+}
+
+export function validateFeedback(record, projectIdentity) {
+  const expected = binding(projectIdentity);
+  strictKeys(record, ['schema', 'feedbackId', 'deliveryId', 'projectId', 'projectIdentityDigest', 'canonicalRepositoryRoot', 'actorReference', 'observedBehavior', 'expectedBehavior', 'classification', 'evidence', 'observedAt', 'proposedPlanRevision', 'feedbackDigest'], 'FEEDBACK_RECORD_UNKNOWN_FIELD');
+  if (record.schema !== FEEDBACK_SCHEMA || !record.feedbackId || !record.deliveryId || record.projectId !== expected.projectId || record.projectIdentityDigest !== expected.projectIdentityDigest || record.canonicalRepositoryRoot !== expected.canonicalRepositoryRoot || !FEEDBACK_CLASSES.includes(record.classification)) throw new DeliveryContractError('FEEDBACK_RECORD_INVALID');
+  evidence(record.evidence, expected);
+  if (record.feedbackDigest !== recordDigest(record)) throw new DeliveryContractError('FEEDBACK_INTEGRITY_INVALID');
+  return record;
+}
+
+async function atomicWrite(file, value) {
+  await fs.mkdir(path.dirname(file), { recursive: true, mode: 0o700 });
+  const temp = `${file}.tmp-${process.pid}-${crypto.randomUUID()}`; const handle = await fs.open(temp, 'wx', 0o600);
+  try { await handle.writeFile(`${JSON.stringify(value, null, 2)}\n`, 'utf8'); await handle.sync(); } finally { await handle.close(); }
+  await fs.rename(temp, file); const directory = await fs.open(path.dirname(file), 'r'); try { await directory.sync(); } catch {} finally { await directory.close(); }
+}
+
+export class DeliveryFeedbackStore {
+  constructor(dataDirectory, projectIdentity) { this.dataDirectory = dataDirectory; this.projectIdentity = binding(projectIdentity); }
+  #file() { return path.join(this.dataDirectory, 'delivery-feedback', `${this.projectIdentity.projectId}.json`); }
+  async #lock() {
+    const file = this.#file();
+    const legacy = file + '.lock';
+    // The kernel releases this transaction lock if a writer exits. The JSON
+    // file remains the sole record store. Older writers respect the marker.
+    await fs.mkdir(path.dirname(file), { recursive: true, mode: 0o700 });
+    const { DatabaseSync } = await import('node:sqlite');
+    const guard = new DatabaseSync(file + '.writer.sqlite');
+    const marker = 'delivery-feedback-writer-v1';
+    try {
+      for (let attempt = 0; ; attempt++) {
+        try { guard.exec('BEGIN IMMEDIATE'); break; }
+        catch (error) {
+          if (error.errcode !== 5) throw error;
+          if (attempt >= 99) throw new DeliveryContractError('DELIVERY_STORE_BUSY');
+          await new Promise(resolve => setTimeout(resolve, 5));
+        }
+      }
+      try { await fs.symlink(marker, legacy); }
+      catch (error) {
+        if (error.code !== 'EEXIST') throw error;
+        // Only this protocol creates this symlink. A regular legacy lock
+        // has unknown ownership and must be left intact.
+        if (await fs.readlink(legacy).catch(() => null) !== marker)
+          throw new DeliveryContractError('DELIVERY_STORE_BUSY');
+      }
+      return async () => {
+        try { await fs.unlink(legacy); } finally { guard.close(); }
+      };
+    } catch (error) { guard.close(); throw error; }
+  }
+  async read() { try { const parsed = JSON.parse(await fs.readFile(this.#file(), 'utf8')); if (parsed.projectId !== this.projectIdentity.projectId || parsed.projectIdentityDigest !== this.projectIdentity.projectIdentityDigest || parsed.canonicalRepositoryRoot !== this.projectIdentity.canonicalRepositoryRoot) throw new DeliveryContractError('DELIVERY_PROJECT_BINDING_MISMATCH'); if (parsed.integrityDigest !== recordDigest(parsed)) throw new DeliveryContractError('DELIVERY_STORE_INTEGRITY_INVALID'); for (const item of parsed.deliveries ?? []) validateDeliveryReadiness(item, this.projectIdentity); for (const item of parsed.feedback ?? []) validateFeedback(item, this.projectIdentity); return parsed; } catch (error) { if (error.code === 'ENOENT') return { schema: 'EC-ARCHAITECT-DELIVERY-FEEDBACK-STORE-V1', ...this.projectIdentity, revision: 0, deliveries: [], feedback: [], integrityDigest: recordDigest({ schema: 'EC-ARCHAITECT-DELIVERY-FEEDBACK-STORE-V1', ...this.projectIdentity, revision: 0, deliveries: [], feedback: [] }) }; if (error instanceof SyntaxError) throw new DeliveryContractError('DELIVERY_STORE_INVALID'); throw error; } }
+  async publishDelivery(input, { expectedRevision = null } = {}) { const release = await this.#lock(); try { const current = await this.read(); if (expectedRevision != null && current.revision !== expectedRevision) throw new DeliveryContractError('DELIVERY_REVISION_CONFLICT'); const prior = current.deliveries.filter(item => item.deliveryId === input.deliveryId).sort((a, b) => b.deliveryRevision - a.deliveryRevision)[0]; const record = { schema: DELIVERY_SCHEMA, deliveryId: String(input.deliveryId ?? crypto.randomUUID()), deliveryRevision: (prior?.deliveryRevision ?? 0) + 1, ...this.projectIdentity, planRevision: String(input.planRevision ?? ''), planDigest: String(input.planDigest ?? ''), implementationSnapshot: input.implementationSnapshot ?? null, verificationResults: input.verificationResults ?? [], scopeComplianceEvidence: input.scopeComplianceEvidence ?? [], startupInstructions: unique(input.startupInstructions), knownLimitations: unique(input.knownLimitations), unresolvedIssues: unique(input.unresolvedIssues), artifactReferences: unique(input.artifactReferences), status: input.status ?? 'UNAVAILABLE', evidence: evidence(input.evidence ?? [], this.projectIdentity), createdAt: prior?.createdAt ?? now(), updatedAt: now() }; record.integrityDigest = recordDigest(record); validateDeliveryReadiness(record, this.projectIdentity); const next = { ...current, revision: current.revision + 1, deliveries: [...current.deliveries.filter(item => item.deliveryId !== record.deliveryId), record], updatedAt: now() }; next.integrityDigest = recordDigest(next); await atomicWrite(this.#file(), next); return record; } finally { await release(); } }
+  async recordReviewFeedback(input, actorReference, readReview) {
+    strictKeys(input, ['requestId', 'profileDigest', 'reviewDigest', 'requirementId', 'observedBehavior', 'expectedBehavior'], 'FEEDBACK_FIELDS_INVALID');
+    if (!/^[a-f0-9]{64}$/.test(input.profileDigest) || !/^[a-f0-9-]{36}$/.test(input.requestId) || !/^[a-f0-9]{64}$/.test(input.reviewDigest) ||
+        ![input.observedBehavior, input.expectedBehavior].every(text => typeof text === 'string' && text.trim() && text.length <= 1200))
+      throw new DeliveryContractError('FEEDBACK_INPUT_INVALID');
+    const release = await this.#lock();
+    try {
+      const current = await this.read();
+      const review = await readReview();
+      if (review.projectId !== this.projectIdentity.projectId || !review.requirementIds.includes(input.requirementId))
+        throw new DeliveryContractError('FEEDBACK_BINDING_INVALID');
+      const deliveryId = digest([review.projectId, review.planId, review.planRevision, review.planDigest, review.taskId]);
+      const requestDigest = digest([deliveryId, actorReference, input]);
+      const prior = current.feedback.find(item => item.feedbackId === input.requestId);
+      if (prior) {
+        if (prior.deliveryId !== deliveryId || !prior.evidence.some(item => item.kind === 'request' && item.digest === requestDigest))
+          throw new DeliveryContractError('FEEDBACK_REPLAY_CONFLICT');
+        return { record: prior, idempotent: true };
+      }
+      if (review.profileDigest !== input.profileDigest || review.reviewDigest !== input.reviewDigest || review.decision !== 'APPROVED' || review.feedbackEligible !== true)
+        throw new DeliveryContractError('FEEDBACK_REVIEW_STALE');
+      const record = { schema: FEEDBACK_SCHEMA, ...this.projectIdentity, feedbackId: input.requestId, deliveryId,
+        classification: 'DEFECT', actorReference, observedBehavior: input.observedBehavior,
+        expectedBehavior: input.expectedBehavior, observedAt: now(), proposedPlanRevision: null,
+        evidence: evidence([
+          { kind: 'request', reference: input.requestId, digest: requestDigest },
+          { kind: 'repository-profile', reference: review.projectId, digest: input.profileDigest },
+          { kind: 'requirement', reference: input.requirementId },
+          { kind: 'task', reference: review.taskId },
+          { kind: 'plan', reference: review.planId + '@' + review.planRevision, digest: review.planDigest },
+          { kind: 'review', reference: review.taskId, digest: review.reviewDigest },
+          ...review.attempts.map(item => ({ kind: 'verification-operation', reference: item.operationId }))
+        ], this.projectIdentity) };
+      record.feedbackDigest = recordDigest(record);
+      validateFeedback(record, this.projectIdentity);
+      const next = { ...current, revision: current.revision + 1, feedback: [...current.feedback, record], updatedAt: now() };
+      next.integrityDigest = recordDigest(next);
+      await atomicWrite(this.#file(), next);
+      return { record, idempotent: false };
+    } finally { await release(); }
+  }
+  async appendFeedback(input, { expectedRevision = null } = {}) { const release = await this.#lock(); try { const current = await this.read(); if (expectedRevision != null && current.revision !== expectedRevision) throw new DeliveryContractError('FEEDBACK_REVISION_CONFLICT'); const existing = current.feedback.find(item => item.feedbackId === input.feedbackId); if (existing) { const candidate = { ...existing }; if (JSON.stringify(candidate) !== JSON.stringify(input)) throw new DeliveryContractError('FEEDBACK_REPLAY_CONFLICT'); return { record: existing, idempotent: true }; } const record = { schema: FEEDBACK_SCHEMA, feedbackId: String(input.feedbackId ?? crypto.randomUUID()), deliveryId: String(input.deliveryId ?? ''), ...this.projectIdentity, actorReference: String(input.actorReference ?? ''), observedBehavior: String(input.observedBehavior ?? ''), expectedBehavior: String(input.expectedBehavior ?? ''), classification: input.classification, evidence: evidence(input.evidence ?? [], this.projectIdentity), observedAt: input.observedAt ?? now(), proposedPlanRevision: input.proposedPlanRevision == null ? null : String(input.proposedPlanRevision) }; record.feedbackDigest = recordDigest(record); validateFeedback(record, this.projectIdentity); const next = { ...current, revision: current.revision + 1, feedback: [...current.feedback, record], updatedAt: now() }; next.integrityDigest = recordDigest(next); await atomicWrite(this.#file(), next); return { record, idempotent: false }; } finally { await release(); } }
+}
