@@ -2,6 +2,7 @@
   "name": "@ec/aidf-config",
   "version": "0.0.0",
   "private": true,
+  "license": "MIT",
   "description": "Offline schema validation for AIDF configuration artifacts",
   "type": "module",
   "exports": {

@@ -2,6 +2,7 @@
   "name": "@ec/aidf-root",
   "version": "0.0.0",
   "private": true,
+  "license": "MIT",
   "description": "EC AI Development Framework monorepo",
   "type": "module",
   "packageManager": "pnpm@12.16.1",

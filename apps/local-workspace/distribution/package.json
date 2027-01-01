@@ -2,7 +2,7 @@
   "name": "ec-archaitech-local",
   "version": "0.1.0",
   "private": true,
-  "license": "UNLICENSED",
+  "license": "MIT",
   "type": "module",
   "description": "Local-first EC ArchAItect CLI, read-only MCP guidance and optional Workhub",
   "engines": {
@@ -17,6 +17,7 @@
     "packages/core/dist",
     "packages/core/package.json",
     "README.md",
+    "LICENSE",
     "THIRD_PARTY_NOTICES.md",
     "artifact-manifest.json"
   ]

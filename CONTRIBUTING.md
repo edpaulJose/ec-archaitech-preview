@@ -1,6 +1,6 @@
 # Contributing
 
-This preview accepts pull requests from repository collaborators only. There are no additional maintainers. Please use issues for reproducible, non-sensitive feedback where enabled. For security concerns follow [SECURITY.md](SECURITY.md). No redistribution license is granted here.
+This preview accepts pull requests from repository collaborators only. There are no additional maintainers. Please use issues for reproducible, non-sensitive feedback where enabled. For security concerns follow [SECURITY.md](SECURITY.md). You may fork and adapt the project under the [MIT License](LICENSE). The pull request policy applies to this repository only.
 
 Maintainers should follow [AGENTS.md](AGENTS.md), work on a branch, and use a pull request to main. Include the change, test results and limitations. Keep local settings, evidence and generated outputs out of Git.
 

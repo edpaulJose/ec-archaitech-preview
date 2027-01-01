@@ -45,7 +45,7 @@ export async function packDistribution(output) {
   const sources = await enumerate(path.join(root, 'apps/local-workspace/src'), '.mjs');
   // Only build outputs corresponding to checked-in TypeScript sources are inputs.
   const coreJs = (await enumerate(path.join(root, 'packages/core/src'), '.ts')).filter(file => !file.endsWith('.d.ts')).map(file => file.replace('/src/', '/dist/').replace(/\.ts$/, '.js'));
-  const files = ['README.md', 'THIRD_PARTY_NOTICES.md', 'packages/core/package.json', ...sources.map(file => path.relative(root, file)), ...coreJs.map(file => path.relative(root, file)), ...assets.map(file => `apps/local-workspace/public/${file}`)];
+  const files = ['README.md', 'LICENSE', 'THIRD_PARTY_NOTICES.md', 'packages/core/package.json', ...sources.map(file => path.relative(root, file)), ...coreJs.map(file => path.relative(root, file)), ...assets.map(file => `apps/local-workspace/public/${file}`)];
   for (const file of files.sort()) {
     const from = path.join(root, file), to = path.join(stage, file);
     if ((await fs.realpath(from)) !== from || !(await fs.lstat(from)).isFile()) throw Error('PACKAGE_INPUT_SYMLINK_OR_SPECIAL_FILE');

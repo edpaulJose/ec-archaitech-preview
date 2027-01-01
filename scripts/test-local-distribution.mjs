@@ -55,6 +55,12 @@ test('standalone tarball installs, onboards, serves bound MCP and preserves data
     'tasks reconcile', 'projects refresh', 'npm uninstall', 'Troubleshooting and removal']) assert(guide.includes(phrase), phrase);
   assert.doesNotMatch(guide, /pnpm run build|## Development reference/);
   assert.match(await fs.readFile(path.join(installed, 'THIRD_PARTY_NOTICES.md'), 'utf8'), /tree-sitter-javascript/);
+  const metadata = JSON.parse(await fs.readFile(path.join(installed, 'package.json'), 'utf8'));
+  assert.equal(metadata.private, true);
+  assert.equal(metadata.license, 'MIT');
+  for (const name of ['LICENSE', 'THIRD_PARTY_NOTICES.md']) {
+    assert.deepEqual(await fs.readFile(path.join(installed, name)), await fs.readFile(path.join(sourceRoot, name)));
+  }
   const packageManifest = JSON.parse(await fs.readFile(path.join(installed, 'artifact-manifest.json')));
   for (const file of packageManifest.files) assert.equal(hash(await fs.readFile(path.join(installed, file.path))), file.sha256, file.path);
   evidence.packageFiles = members.length;

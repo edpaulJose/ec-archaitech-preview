@@ -2,6 +2,7 @@
   "name": "@ec/aidf-local-workspace",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "description": "EC ArchAItect Workspace: project registration, repository intelligence, and controlled coding-agent workflows",
   "scripts": {

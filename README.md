@@ -1,8 +1,10 @@
-# EC ArchAItect — Developer Preview
+# EC ArchAItect
 
 Think. Architect. Build.
 
-Connect a coding client to a local Git project. Ask about source files, refine requirements and review dependency-aware tasks. Workhub is optional for everyday guidance. Human decisions remain separate from drafting.
+EC ArchAItect is an open-source Developer Preview for planning software changes with your coding assistant. It reads a local Git project and supplies repository context, requirements and engineering guidance over the Model Context Protocol (MCP). Return to the same project in a new conversation or open Workhub to review decisions and tasks.
+
+**Tested environment** — macOS on Apple silicon, Node.js 26.13.0, npm and Git. Use a trusted JavaScript or TypeScript project with at least one commit. Install Codex CLI separately for the walkthrough. Other operating systems are unqualified.
 
 ## Running EC ArchAItect locally
 
@@ -14,10 +16,10 @@ pnpm run typecheck
 pnpm run build
 output="$(mktemp -d)/preview"
 node scripts/pack-local-distribution.mjs --output "$output"
-echo "$output/ec-archaitech-local-0.1.0.tgz"
+npm install --global "$output/ec-archaitech-local-0.1.0.tgz"
 ```
 
-Use the printed absolute path below. Install once, then run connect from each project.
+After this source install, skip the tarball installation below. Change to your own project directory and run `ec-archaitech connect`.
 
 ## Standalone local installation
 
@@ -51,6 +53,22 @@ Native tree-sitter dependencies may require platform build tools when compatible
 
 Ctrl+C stops only the backend owned by `start`. Stop it before updating with `npm install --global /absolute/new/artifact.tgz`. `npm uninstall --global ec-archaitech-local` removes the package, not application data. No automatic migrations or destructive removal hooks are provided.
 
+### Try it in Codex
+
+With the default read-only connection, ask:
+
+> Use EC ArchAItect project_context and guidance. Identify the project, explain its main source files, and tell me what is missing before planning a change.
+
+For interactive work, run `ec-archaitech connect --client codex --allow-discovery --allow-planning --print` in the project. Review the proposed configuration, replace only the matching MCP entry and reload Codex. Keep a backup before manual edits. You can opt in to either permission separately.
+
+> Start discovery for email notifications when an order ships. Ask which events should trigger a message and how retries should work. Save my answers and draft requirements for review.
+
+> After I confirm requirements in Workhub, compare two designs using repository evidence. Propose a plan with file boundaries, dependencies and verification commands. Leave approval to me.
+
+### Local data and privacy
+
+Ordinary use needs no EC ArchAItect account. Local registration links your repository to its planning records. The backend listens on loopback. Your coding client may share context with its provider under its own settings. Review client trust and keep secrets out of project inputs. File exclusions cannot detect every secret.
+
 ### Daily use
 
 Read-only clients discover ten tools. Explicit consent to `--allow-discovery` and `--allow-planning` enables up to 22. Human confirmation and plan approval take place in Workhub. To inspect the same project in a browser, run `ec-archaitech start` with the same data directory and open the printed loopback address. Use `tasks next` for approved task context and `tasks reconcile` to inspect externally performed work. A successful command grants no task acceptance or execution authority.
@@ -74,6 +92,10 @@ Codex CLI has retrieved project context and guidance. Claude Code 2.1.100 has co
   `npm uninstall --global ec-archaitech-local`. Application records stay
   in `~/.ec-archaitech/data` or the selected `AIDF_DATA_DIR`.
 
+### License
+
+[MIT License](LICENSE) © 2027 Edpaul Fajardo. Personal, professional, commercial and internal company use are permitted. Retain the license and copyright notice as required. See [third-party notices](THIRD_PARTY_NOTICES.md) for dependency terms.
+
 ## Development reference
 
-See the [workspace reference](apps/local-workspace/README.md), [architecture](docs/architecture/overview.md), [contribution policy](CONTRIBUTING.md), [security policy](SECURITY.md) and [dependency notices](THIRD_PARTY_NOTICES.md). No project license has been selected.
+See the [workspace reference](apps/local-workspace/README.md), [architecture](docs/architecture/overview.md), [contribution policy](CONTRIBUTING.md), [security policy](SECURITY.md) and [dependency notices](THIRD_PARTY_NOTICES.md).
