@@ -275,3 +275,30 @@ test('real process harness rejects arbitrary executable modes', async t => {
   /EXECUTION_PROCESS_FIXTURE_INVALID/);
   assert.equal((await f.ledger.read('request-one')).state, 'PREPARED');
 });
+
+test('revocation already observed at startup prevents even a harmless launch', async t => {
+  const f = await fixture(t);
+  await f.ledger.prepare(f.input);
+  const result = await superviseHarmlessProcessFixture({ ledger: f.ledger, executionRequestId: 'request-one',
+    revocationSignal: AbortSignal.abort() });
+  assert.equal(result.process, null);
+  assert.equal(result.terminationReason, 'REVOKED_BEFORE_START');
+  assert.equal(result.grantStatus, 'CONSUMED');
+});
+
+test('recovery never treats an unrelated child group as owned on a ledger label alone', async t => {
+  const f = await fixture(t);
+  const child = spawn(process.execPath, ['--eval', 'setInterval(()=>{},1000)'], {
+    cwd: '/', env: {}, detached: true, stdio: 'ignore' });
+  t.after(() => child.kill());
+  const sessionId = randomUUID();
+  const processIdentity = { pid: child.pid, parentPid: process.pid, processGroupId: child.pid,
+    identity: 'node-fixture-' + child.pid + '-' + sessionId, sessionId };
+  await f.ledger.prepare(f.input);
+  await f.ledger.transition('request-one', { expectedState: 'PREPARED', state: 'STARTING' });
+  await f.ledger.transition('request-one', { expectedState: 'STARTING', state: 'RUNNING', process: processIdentity });
+  const outcome = await f.ledger.recover('request-one', { observedProcess: processIdentity });
+  assert.equal(outcome.terminationReason, 'RESTART_WITH_PROCESS_PRESENT_ORPHAN_UNCONFIRMED');
+  assert.equal(process.kill(child.pid, 0), true);
+  assert.deepEqual(await f.ledger.recover('request-one'), outcome);
+});

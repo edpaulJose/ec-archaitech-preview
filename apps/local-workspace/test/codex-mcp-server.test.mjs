@@ -171,7 +171,7 @@ test('interactive planning uses confirmed evidence, exact human approval and dep
   const { randomUUID } = await import('node:crypto');
   const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'ec-mcp-planning-'))), repo = path.join(root, 'repo'), data = path.join(root, 'data'); await fs.mkdir(repo);
   await fs.writeFile(path.join(repo, 'app.js'), 'export const notifications = [];\n');
-  await fs.writeFile(path.join(repo, 'package.json'), JSON.stringify({ scripts: { test: 'node --test' } }));
+  await fs.writeFile(path.join(repo, 'package.json'), JSON.stringify({ scripts: { test: 'node --test', build: 'node --version' } }));
   for (const args of [['init', '-q'], ['add', '.'], ['-c', 'user.name=Fixture', '-c', 'user.email=test@example.invalid', 'commit', '-qm', 'Fixture']]) await run('git', args, { cwd: repo });
   let server = createWorkspaceServer({ dataDirectory: data, assistantProvider: { configured: false, label: 'disabled' } }); await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   t.after(async () => { await new Promise(resolve => server.close(resolve)); await fs.rm(root, { recursive: true, force: true }); });
@@ -215,6 +215,7 @@ test('interactive planning uses confirmed evidence, exact human approval and dep
     { tasks: proposal.tasks.map(task => ({ ...task, dependencies: ['missing-task'] })) },
     { authorizedImplementationScope: { ...proposal.authorizedImplementationScope, files: ['../outside.js'] } },
     { authorizedImplementationScope: { ...proposal.authorizedImplementationScope, verificationCommands: ['invented-test-command'] } },
+    { tasks: proposal.tasks.map(task => ({ ...task, verificationRequirements: ['npm run build'] })) },
     { tasks: proposal.tasks.map(task => ({ ...task, role: 'OWNER' })) },
     { authorizedImplementationScope: { ...proposal.authorizedImplementationScope, tasks: ['invented'] } },
     { tasks: proposal.tasks.map(task => ({ ...task, requiredApproval: false })) },

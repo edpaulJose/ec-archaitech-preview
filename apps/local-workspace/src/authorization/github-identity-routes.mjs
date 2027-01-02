@@ -1,9 +1,11 @@
+import { PROTECTED_VERIFICATION_CAPABILITY } from '../protected-verification.mjs';
+import { validateCompletionChoice } from './authorization-validator.mjs';
 import { randomUUID } from 'node:crypto';
 import { createGitHubOAuth, GITHUB_CALLBACK_PATH, GITHUB_OAUTH_ISSUER, GitHubIdentityError, sameOpaque } from './github-oauth.mjs';
 import { GrantConfirmation } from './grant-confirmation.mjs';
 import { exactFields, GrantConfirmationError } from './grant-intent.mjs';
 import { TrustedContextError } from './trusted-context.mjs';
-import { approveGitHubOwnerPlan, requirementsConfirmationEvent, requirementsDeferralEvent, developmentWorkspaceEnrollmentEvent } from './approval-lifecycle.mjs';
+import { completionDecisionRetry, approveGitHubOwnerPlan, requirementsConfirmationEvent, requirementsDeferralEvent, developmentWorkspaceEnrollmentEvent } from './approval-lifecycle.mjs';
 import { PlanApprovalError } from '../engineering-plan-approval.mjs';
 import { OwnerBootstrapError } from './owner-bootstrap.mjs';
 import { resolveGitHubProjectApprover } from './trusted-context.mjs';
@@ -18,6 +20,7 @@ const githubApprovalRoute = /^\/api\/projects\/([a-zA-Z0-9_-]{1,128})\/engineeri
 const ownerBootstrapRoute = /^\/api\/projects\/([a-zA-Z0-9_-]{1,128})\/owner-bootstrap\/(challenge|confirm)$/;
 const requirementsConfirmRoute = /^\/api\/projects\/([a-zA-Z0-9_-]{1,128})\/guided-discovery\/([a-zA-Z0-9_-]{1,128})\/confirm-github$/;
 const initiativeTransitionRoute = /^\/api\/projects\/([a-zA-Z0-9_-]{1,128})\/requirements-initiatives\/core-sdlc\/transition-github$/;
+const completionRoute = /^\/api\/projects\/([a-zA-Z0-9_-]{1,128})\/(external-task|delivery)-decisions\/confirm-github$/;
 const workspaceRoute = /^\/api\/projects\/([a-zA-Z0-9_-]{1,128})\/development-workspaces\/(preview-github|enroll-github)$/;
 const cookie = (name, value, maxAge) => `${name}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}`;
 
@@ -47,9 +50,10 @@ export function createGitHubIdentityRoutes({ configuration, projectContext, read
     const approvalRoute = url.pathname.match(githubApprovalRoute);
     const requirementsRoute = url.pathname.match(requirementsConfirmRoute);
     const initiativeRoute = url.pathname.match(initiativeTransitionRoute);
+    const completion = url.pathname.match(completionRoute);
     const enrollmentRoute = url.pathname.match(workspaceRoute);
-    if (!url.pathname.startsWith(routePrefix) && !projectRoute && !bootstrapRoute && !approvalRoute && !requirementsRoute && !initiativeRoute && !enrollmentRoute) return false;
-    if (approvalRoute) response.setHeader('cache-control', 'no-store');
+    if (!url.pathname.startsWith(routePrefix) && !projectRoute && !bootstrapRoute && !approvalRoute && !requirementsRoute && !initiativeRoute && !enrollmentRoute && !completion) return false;
+    if (approvalRoute || completion) response.setHeader('cache-control', 'no-store');
     let callbackDiagnosticId = null;
     response.setHeader('referrer-policy', 'no-referrer');
     response.setHeader('content-security-policy', "default-src 'none'; frame-ancestors 'none'");
@@ -195,7 +199,7 @@ export function createGitHubIdentityRoutes({ configuration, projectContext, read
         return true;
       }
 
-      if (request.method === 'POST' && !url.search && (projectRoute || bootstrapRoute || approvalRoute || requirementsRoute || initiativeRoute || enrollmentRoute || url.pathname === routePrefix + 'logout')) {
+      if (request.method === 'POST' && !url.search && (projectRoute || bootstrapRoute || approvalRoute || requirementsRoute || initiativeRoute || enrollmentRoute || completion || url.pathname === routePrefix + 'logout')) {
         if (!session) throw new GitHubIdentityError('GITHUB_SESSION_REQUIRED', 401);
         if (!sameOpaque(request.headers['x-ec-csrf'], session.csrf)) throw new GitHubIdentityError('GITHUB_CSRF_REJECTED', 403);
         if (url.pathname === routePrefix + 'logout') {
@@ -208,6 +212,29 @@ export function createGitHubIdentityRoutes({ configuration, projectContext, read
           throw new GitHubIdentityError('GITHUB_JSON_REQUIRED', 415);
         }
         const input = await readJson(request);
+        if (completion) {
+          try { validateCompletionChoice(input); }
+          catch { throw new GitHubIdentityError('COMPLETION_CHOICE_INVALID', 400); }
+          const context = await projectContext(completion[1]);
+          if (!context.repositoryIdentity || context.binding.projectId !== completion[1] ||
+              context.binding.repositoryIdentity !== context.repositoryIdentity)
+            throw new GitHubIdentityError('COMPLETION_PROJECT_CONFLICT', 409);
+          let historical;
+          await context.repository.transact(context.binding, ({ current }) => {
+            if (oauth.session(sessionCookie) !== session || !(Date.now() < session.identity.expiresAt))
+              throw new GitHubIdentityError('GITHUB_SESSION_REQUIRED', 401);
+            const actor = resolveGitHubProjectApprover({ session: session.identity, current, requiredRoles: ['OWNER'] });
+            historical = completionDecisionRetry(current, actor, completion[2] === 'delivery' ? 'delivery' : 'task', input);
+            if (historical) return null;
+            if (current.sequence !== input.expectedSequence)
+              throw new GitHubIdentityError('COMPLETION_SEQUENCE_CONFLICT', 409);
+            // No qualified custody or protected ledger is available in this
+            // release. Even an authenticated OWNER cannot assert either.
+            throw new GitHubIdentityError(PROTECTED_VERIFICATION_CAPABILITY.code, 409);
+          });
+          sendJson(response, 200, { ...historical, acceptance: 'BLOCKED', executionAuthorization: 'NOT_GRANTED' });
+          return true;
+        }
         if (enrollmentRoute) {
           const preview = enrollmentRoute[2] === 'preview-github';
           exactFields(input, preview ? ['workspacePath'] :
@@ -439,6 +466,8 @@ export function createGitHubIdentityRoutes({ configuration, projectContext, read
         sendJson(response, 403, { code: error.code });
       } else if (error instanceof OwnerBootstrapError) {
         sendJson(response, error.status, { code: error.code });
+      } else if (completion) {
+        sendJson(response, 409, { code: 'COMPLETION_AUTHORITY_UNAVAILABLE' });
       } else if (enrollmentRoute) {
         const code = error.code ?? error.message;
         const status = code === 'PROJECT_NOT_FOUND' ? 404 : code === 'WORKSPACE_SECRET_PRESENT' ||

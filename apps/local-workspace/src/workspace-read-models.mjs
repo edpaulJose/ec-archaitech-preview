@@ -7,12 +7,12 @@ import { ConcurrentMonitoringEventStore } from './external-monitoring.mjs';
 import { analyzeTaskDependencies } from './task-dependency-intelligence.mjs';
 import { buildExecutionIntelligence } from './agent-activity-intelligence.mjs';
 import { ProjectProfileStore } from './repository-profile.mjs';
-import { ProjectLifecycleStore } from './project-lifecycle.mjs';
+import { ProjectLifecycleStore, deliveryReviewState } from './project-lifecycle.mjs';
 import { RequirementsStore } from './requirements-registry.mjs';
 import { ArchitectureDecisionStore, architectureDecisionValidity } from './architecture-decisions.mjs';
 import { EngineeringPlanStore, planningBinding, validatePlanArchitecture, taskExecutionReadiness } from './engineering-plan-approval.mjs';
 import { createTaskSchedule, TaskOrchestrationStore } from './task-orchestration.mjs';
-import { DeliveryFeedbackStore } from './delivery-feedback-contracts.mjs';
+import { DeliveryFeedbackStore, correctionSource } from './delivery-feedback-contracts.mjs';
 import { GuidedProjectDiscoveryStore } from './guided-project-discovery.mjs';
 import { AuthorizationRepository } from './authorization/authorization-repository.mjs';
 import { membershipOperations } from './authorization/project-membership.mjs';
@@ -431,11 +431,30 @@ export async function readTaskReconciliation({ dataDirectory, project, selection
   });
   review.feedbackEligible = decision === 'APPROVED' && requirementsMatch &&
     !registry.plans.some(item => item.planId === plan.planId && item.planRevision > plan.planRevision);
+  review.deliveryReview = deliveryReviewState(review);
   review.reviewDigest = sha256(review);
   const history = await new DeliveryFeedbackStore(dataDirectory, identity).read();
   const deliveryId = sha256([project.id, plan.planId, plan.planRevision, plan.planDigest, task.id]);
+  review.userTests = (history.userTests ?? []).filter(item => item.deliveryId === deliveryId).map(item => ({
+    requestId: item.requestId, outcome: item.outcome, observation: item.observedBehavior, recordedAt: item.observedAt,
+    assurance: item.assurance, reviewedDigest: item.reviewDigest, profileDigest: item.profileDigest
+  }));
+  if (sourceSession?.correction) {
+    const source = correctionSource(history, sourceSession.correction.requestId);
+    if (sha256(source) !== sha256(sourceSession.correction)) throw Error('REVIEW_FEEDBACK_CONFLICT');
+    review.correctionOf = source;
+  }
   review.feedback = history.feedback.filter(item => item.deliveryId === deliveryId).map(item => ({
-    requestId: item.feedbackId, requirementId: item.evidence.find(ref => ref.kind === 'requirement')?.reference,
+    requestId: item.feedbackId, classification: item.classification,
+    followUps: discovery.sessions.filter(session => session.correction?.requestId === item.feedbackId &&
+      session.correction.feedbackDigest === item.feedbackDigest).map(session => ({
+      sessionId: session.sessionId, status: session.status, requirementsRevision: session.requirementsRevision,
+      requirementIds: session.requirementIds, plans: registry.plans.filter(candidate =>
+        planningBinding(candidate)?.sessionId === session.sessionId).map(candidate => ({
+        planId: candidate.planId, planRevision: candidate.planRevision, planDigest: candidate.planDigest
+      }))
+    })),
+    requirementId: item.evidence.find(ref => ref.kind === 'requirement')?.reference,
     observed: item.observedBehavior, requested: item.expectedBehavior, recordedAt: item.observedAt,
     reviewedDigest: item.evidence.find(ref => ref.kind === 'review')?.digest
   }));

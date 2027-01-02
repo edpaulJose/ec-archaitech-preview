@@ -167,7 +167,7 @@ function recommendedAction({ project, planning, stages, currentPlan, decision, p
   if (taskCounts.waiting > 0) return { id: 'waiting-tasks', title: 'Review task prerequisites', detail: 'Scheduled work is waiting on prerequisite tasks or additional evidence.', target: 'tasks' };
   const verification = stages.find(item => item.id === 'verification');
   if (verification.status !== 'COMPLETED') return { id: 'verification', title: 'Review verification evidence', detail: 'Only recorded successful verification results count as complete.', target: 'verification' };
-  if (stages.at(-1)?.status === 'COMPLETED') return { id: 'delivery', title: 'Review project delivery', detail: 'The lifecycle records delivery and successful verification.', target: 'intelligence' };
+  if (stages.at(-1)?.status === 'COMPLETED') return { id: 'delivery', title: 'Review project delivery', detail: 'Review the historical delivery. It does not establish current external acceptance.', target: 'intelligence' };
   return { id: 'tasks', title: 'Review the approved task schedule', detail: 'Inspect task readiness and dependencies. Provider dispatch remains disabled.', target: 'tasks' };
 }
 
@@ -286,7 +286,7 @@ export function buildWorkhubModel({ project = {}, workspace = {} } = {}) {
     stage('approval', 'Human plan approval', approvalState, decision?.status ? `Current plan approval: ${decision.status}.` : 'No approval decision is available for the current plan.'),
     stage('schedule', 'Task scheduling', scheduleState, scheduleReady ? `${scheduledTasks.length} approved scheduled tasks are current.` : 'No current approved schedule is available.'),
     stage('execution', 'Engineering execution', executionState, activeRuntime ? 'Persisted runtime activity is observed.' : 'Provider dispatch is disabled; scheduling does not authorize execution.'),
-    stage('verification', 'Verification and completion', deliveryState === 'COMPLETED' ? 'COMPLETED' : verificationState === 'BLOCKED' ? 'BLOCKED' : deliveryState, deliveryState === 'COMPLETED' ? 'Verification passed and delivery is recorded.' : failedVerification ? 'A recorded verification failed.' : 'Completion requires successful verification evidence and a delivered lifecycle state.'),
+    stage('verification', 'Verification and completion', deliveryState === 'COMPLETED' ? 'COMPLETED' : verificationState === 'BLOCKED' ? 'BLOCKED' : deliveryState, deliveryState === 'COMPLETED' ? 'Historical delivery and checks recorded. External acceptance remains unavailable.' : failedVerification ? 'A recorded verification failed.' : 'Completion requires successful verification evidence and a delivered lifecycle state.'),
   ];
   const completed = stages.filter(item => item.status === 'COMPLETED').length;
   const risks = array(workspace.risks);

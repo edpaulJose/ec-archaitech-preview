@@ -22,8 +22,8 @@ function boundedText(value, maximumBytes) {
   while (Buffer.byteLength(text) > maximumBytes) text = text.slice(0, -1);
   return text;
 }
-function checked(record, projectId) {
-  if (!record || record.schema !== SCHEMA || record.projectId !== projectId ||
+function checked(record, projectId, id) {
+  if (!record || record.schema !== SCHEMA || record.projectId !== projectId || record.executionRequestId !== id ||
       !ID.test(record.executionRequestId) || !ID.test(record.grantId) ||
       record.grantStatus !== 'CONSUMED' || record.dispatchGate !== 'CLOSED' ||
       record.integrityDigest !== authorizationDigest(Object.fromEntries(
@@ -58,7 +58,7 @@ export class ExecutionProcessLedger {
   }
 
   async read(id) {
-    try { return checked(JSON.parse(await fs.readFile(this.#file(id), 'utf8')), this.projectId); }
+    try { return checked(JSON.parse(await fs.readFile(this.#file(id), 'utf8')), this.projectId, id); }
     catch (error) {
       if (error.code === 'ENOENT') deny('EXECUTION_PROCESS_NOT_FOUND');
       if (error instanceof SyntaxError) deny('EXECUTION_PROCESS_LEDGER_INVALID');
@@ -115,6 +115,7 @@ export class ExecutionProcessLedger {
           !ID.test(process.identity) || !ID.test(process.sessionId))) {
         deny('EXECUTION_PROCESS_IDENTITY_INVALID');
       }
+      if (process && current.process && !sameProcess(process, current.process)) deny('EXECUTION_PROCESS_IDENTITY_CONFLICT');
       if (state === 'FINISHED' && !Number.isSafeInteger(exitCode)) deny('EXECUTION_PROCESS_EXIT_INVALID');
       const limit = Math.max(0, current.maxOutputBytes - Buffer.byteLength(current.stdout) - Buffer.byteLength(current.stderr));
       const requestedOut = String(stdout), boundedOut = boundedText(requestedOut, limit);
@@ -143,21 +144,37 @@ export class ExecutionProcessLedger {
     const current = await this.read(id);
     if (terminal.has(current.state)) return current;
     if (observedProcess && current.process &&
-        (observedProcess.pid !== current.process.pid ||
-         observedProcess.identity !== current.process.identity)) {
+        !sameProcess(observedProcess, current.process)) {
       deny('EXECUTION_PROCESS_IDENTITY_CONFLICT');
     }
     const processIdentity = current.process;
     let terminated = null;
-    // Only fixture processes created by this module carry a process-group binding.
-    // Never turn recovery into a general-purpose PID killer.
-    if (processIdentity?.processGroupId && /^node-fixture-/.test(processIdentity.identity ?? '')) {
-      terminated = await terminateGroup(processIdentity.processGroupId, Promise.resolve(), 150);
+    // A persisted PID, name or session ID alone cannot establish ownership.
+    // Only a positively identified, still-owned harmless fixture can be signalled.
+    if (processIdentity?.processGroupId) {
+      terminated = Boolean(observedProcess) && ownsFixture(processIdentity) &&
+        await terminateGroup(processIdentity.processGroupId, Promise.resolve(), 150);
     }
     const reason = observedProcess ? 'RESTART_WITH_PROCESS_PRESENT' : 'RESTART_UNCERTAIN';
     const recoveryReason = terminated === false ? `${reason}_ORPHAN_UNCONFIRMED` : reason;
     return this.transition(id, { expectedState: current.state, state: 'INTERRUPTED', reason: recoveryReason });
   }
+}
+
+function sameProcess(a, b) {
+  return ['pid', 'identity', 'sessionId', 'parentPid', 'processGroupId'].every(key => a[key] === b[key]);
+}
+
+function ownsFixture({ pid, processGroupId, parentPid, sessionId, identity }) {
+  if (!Number.isSafeInteger(pid) || pid <= 1 || pid !== processGroupId || parentPid !== process.pid ||
+      !/^[0-9a-f-]{36}$/.test(sessionId) || identity !== 'node-fixture-' + pid + '-' + sessionId) return false;
+  try {
+    const row = execFileSync('/bin/ps', ['-ww', '-p', String(pid), '-o', 'ppid=,pgid=,command='],
+      { encoding: 'utf8', timeout: 1000, stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    const match = /^(\d+)\s+(\d+)\s+(.+)$/u.exec(row);
+    return Boolean(match && Number(match[1]) === parentPid && Number(match[2]) === pid &&
+      match[3].startsWith(process.execPath + ' --eval ') && match[3].includes(sessionId));
+  } catch { return false; }
 }
 
 /** Deterministic contract qualification only. It cannot launch a Codex process. */
@@ -273,7 +290,11 @@ export async function superviseHarmlessProcessFixture({ ledger, executionRequest
       !Number.isSafeInteger(graceMs) || graceMs < 1 || graceMs > 2_000) {
     deny('EXECUTION_PROCESS_FIXTURE_INVALID');
   }
-  await ledger.transition(executionRequestId, { expectedState: 'PREPARED', state: 'STARTING' });
+  const prepared = await ledger.transition(executionRequestId, { expectedState: 'PREPARED', state: 'STARTING' });
+  if (cancellationSignal?.aborted || revocationSignal?.aborted) {
+    return ledger.transition(executionRequestId, { expectedState: 'STARTING', state: 'INTERRUPTED',
+      reason: revocationSignal?.aborted ? 'REVOKED_BEFORE_START' : 'CANCELLED_BEFORE_START' });
+  }
   const marker = randomUUID();
   let child;
   try {
@@ -295,7 +316,6 @@ export async function superviseHarmlessProcessFixture({ ledger, executionRequest
   const sessionId = marker;
   const identity = `node-fixture-${pid}-${marker}`;
   const processIdentity = { pid, parentPid: process.pid, processGroupId: pid, identity, sessionId, childProcessIds: [] };
-  const prepared = await ledger.read(executionRequestId);
   let stdout = '', stderr = '', outputTruncated = false;
   child.stdout.on('data', chunk => { stdout = appendBounded(stdout, chunk, prepared.maxOutputBytes, () => { outputTruncated = true; }); });
   child.stderr.on('data', chunk => { stderr = appendBounded(stderr, chunk, prepared.maxOutputBytes - Buffer.byteLength(stdout), () => { outputTruncated = true; }); });
@@ -306,8 +326,13 @@ export async function superviseHarmlessProcessFixture({ ledger, executionRequest
   const spawned = Number.isSafeInteger(pid);
   child.once('error', () => closeResolve({ error: true, exitCode: null }));
   child.once('close', (exitCode, signal) => closeResolve({ exitCode, signal }));
-  await ledger.transition(executionRequestId, { expectedState: 'STARTING', state: 'RUNNING',
-    process: processIdentity });
+  try {
+    await ledger.transition(executionRequestId, { expectedState: 'STARTING', state: 'RUNNING',
+      process: processIdentity });
+  } catch (error) {
+    await terminateGroup(pid, closePromise, graceMs);
+    throw error;
+  }
 
   let timer;
   const subscriptions = [];

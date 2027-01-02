@@ -93,3 +93,34 @@ test('an interrupted writer releases ownership and cannot publish a partial requ
   await assert.rejects(store.publishDelivery(delivery()), /DELIVERY_STORE_BUSY/);
   assert.equal(await fs.readFile(lock, 'utf8'), 'legacy writer');
 });
+
+test('redelivery retains old versions and rejects concurrent replacement', async t => {
+  const f = await fixture(t);
+  const store = new DeliveryFeedbackStore(f.dataDirectory, f.identity);
+  const initial = await store.publishDelivery(delivery());
+  const attempts = await Promise.allSettled([1, 2].map(i =>
+    store.publishDelivery(delivery({ planRevision: String(i + 1) }), { expectedRevision: 1 })));
+  assert.equal(attempts.filter(x => x.status === 'fulfilled').length, 1);
+  const state = await new DeliveryFeedbackStore(f.dataDirectory, f.identity).read();
+  assert.deepEqual(state.deliveries[0], initial);
+  assert.deepEqual(state.deliveries.map(item => item.deliveryRevision), [1, 2]);
+});
+
+test('manual observations survive restart without authority and reject stale or conflicting writes', async t => {
+  const f = await fixture(t);
+  const store = new DeliveryFeedbackStore(f.dataDirectory, f.identity);
+  const input = { requestId: crypto.randomUUID(), profileDigest: 'a'.repeat(64),
+    reviewDigest: 'b'.repeat(64), outcome: 'PASSED', observedBehavior: 'Started the app and saw the greeting' };
+  const read = async () => ({ projectId: f.project.id, planId: 'plan', planRevision: 1, planDigest: 'd'.repeat(64),
+    taskId: 'check', decision: 'APPROVED', feedbackEligible: true, profileDigest: input.profileDigest, reviewDigest: input.reviewDigest });
+  const save = overrides => store.recordUserTest({ ...input, ...overrides }, 'local', read);
+  await assert.rejects(save({ approval: true }), /FIELDS_INVALID/);
+  await assert.rejects(save({ profileDigest: 'c'.repeat(64) }), /REVIEW_STALE/);
+  const saved = await save({});
+  assert.equal(saved.record.assurance, 'USER_REPORTED');
+  assert.deepEqual((await save({})).record, saved.record);
+  await assert.rejects(save({ outcome: 'FAILED' }), /REPLAY_CONFLICT/);
+  const state = await new DeliveryFeedbackStore(f.dataDirectory, f.identity).read();
+  assert.deepEqual(state.userTests, [saved.record]);
+  assert.deepEqual(state.deliveries, []);
+});

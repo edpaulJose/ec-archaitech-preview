@@ -1488,3 +1488,29 @@ test('one-sided plan registry rollback conflicts with SA-01 after restart and ca
   assert.equal((await get()).plans.approvals.find(item => item.planId === second.planId).planDigest, second.planDigest);
   assert.deepEqual(await readFile(history), committed);
 });
+
+test('neither task nor delivery decisions can override unqualified custody, even with an active GitHub OWNER', async t => {
+  const f = await fixture(t, { githubOwner: true });
+  const before = (await f.repository.transact(f.project.binding)).view;
+  const owner = browser(f), other = browser(f);
+  await owner.login({ id: 202, code: 'review-owner' });
+  await other.login({ id: 101, code: 'review-approver' });
+  const headers = { 'x-ec-csrf': (await owner.request(sessionPath)).body.csrf };
+  const otherHeaders = { 'x-ec-csrf': (await other.request(sessionPath)).body.csrf };
+  for (const kind of ['external-task', 'delivery']) {
+    const endpoint = '/api/projects/' + f.project.binding.projectId + '/' + kind + '-decisions/confirm-github';
+    const body = { requestId: '054d7679-ace4-4355-a51e-88fcb4749976', reviewDigest: hash,
+      expectedSequence: before.sequence, decision: 'ACCEPT', reason: '' };
+    const post = { method: 'POST', body, headers };
+    assert.equal((await browser(f).request(endpoint, post)).status, 401);
+    assert.equal((await other.request(endpoint, { ...post, headers: otherHeaders })).status, 403);
+    assert.equal((await owner.request(endpoint, { ...post, headers: {} })).status, 403);
+    assert.equal((await owner.request(endpoint, { ...post, headers: { ...headers, origin: 'https://example.invalid' } })).status, 403);
+    assert.equal((await owner.request(endpoint, { ...post, body: { ...body, trustedProofEligible: true } })).status, 400);
+    const result = await owner.request(endpoint, post);
+    assert.equal(result.status, 409);
+    assert.equal(result.body.code, 'PROTECTED_VERIFICATION_UNQUALIFIED');
+    assert.equal((await owner.request(endpoint, { ...post, body: { ...body, decision: 'REJECT', reason: 'Need tests' } })).status, 409);
+  }
+  assert.equal((await f.repository.transact(f.project.binding)).view.head, before.head);
+});

@@ -12,3 +12,18 @@ export function validateAuthorizationRequest({ context, plan, expectedPlanRevisi
   }
   return Object.freeze({ schema: 'EC-ARCHAITECT-AUTHORIZATION-VALIDATION-V1', projectId: context.projectId, projectIdentityDigest: context.projectIdentityDigest, sessionIdentityDigest: context.sessionIdentityDigest, plan: resolved, evidenceCount: evidence.length, executionAuthorization: 'not-granted', providerAuthorization: 'not-granted', developerAuthorization: 'not-granted', deploymentAuthorization: 'not-granted' });
 }
+
+// Only the human's choice and the version they saw cross the HTTP boundary.
+// Project, member, plan, custody, proof and task bindings are server inputs.
+export function validateCompletionChoice(input) {
+  const fields = ['requestId', 'reviewDigest', 'expectedSequence', 'decision', 'reason'];
+  if (!input || Object.keys(input).length !== fields.length || !fields.every(key => Object.hasOwn(input, key)) ||
+      typeof input.requestId !== 'string' || !/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(input.requestId) ||
+      typeof input.reviewDigest !== 'string' || !/^[a-f0-9]{64}$/.test(input.reviewDigest) ||
+      !Number.isSafeInteger(input.expectedSequence) || input.expectedSequence < 1 ||
+      !['ACCEPT', 'REJECT'].includes(input.decision) || typeof input.reason !== 'string' ||
+      input.reason.length > 2000 || (input.decision === 'REJECT' && !input.reason.trim())) {
+    throw new AuthorizationValidationError('COMPLETION_CHOICE_INVALID');
+  }
+  return Object.freeze({ ...input });
+}

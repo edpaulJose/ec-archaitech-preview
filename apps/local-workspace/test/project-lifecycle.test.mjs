@@ -74,3 +74,18 @@ test('WP10-01 exposes a project-scoped lifecycle API without enabling execution'
   const transitioned = await fetch(`${base}/api/projects/${project.id}/lifecycle`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ operation: 'transition', nextState: 'THINKING', expectedRevision: lifecycle.revision }) });
   assert.equal(transitioned.status, 200); assert.equal((await transitioned.json()).lifecycle.state, 'THINKING');
 });
+
+test('task check summaries distinguish missing, inconclusive, stale and failed observations from acceptance', async () => {
+  const { deliveryReviewState } = await import('../src/project-lifecycle.mjs');
+  const check = { requested: 'npm run test', exitCode: 0 };
+  const attempt = { snapshot: 'MATCHED', outcome: 'PASSED', startOrder: 'LATEST', scope: 'WITHIN_SCOPE', commands: [check] };
+  const review = attempts => deliveryReviewState({ attempts, requiredCommands: [check.requested], criterionChecks: [],
+    evidence: 'AVAILABLE', decision: 'APPROVED', feedbackEligible: true });
+  for (const [items, expected] of [[[], 'MISSING'], [[attempt], 'PASSED'], [[attempt, attempt], 'INCONCLUSIVE'],
+    [[{ ...attempt, commands: [{ ...check, exitCode: 1 }], outcome: 'FAILED' }], 'FAILED'],
+    [[{ ...attempt, snapshot: 'STALE' }], 'STALE'], [[{ ...attempt, scope: 'OUT_OF_SCOPE' }], 'INCONCLUSIVE']]) {
+    const state = review(items);
+    assert.equal(state.checks[0].outcome, expected);
+    assert.equal(state.acceptance, 'BLOCKED');
+  }
+});

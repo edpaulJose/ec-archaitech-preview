@@ -434,3 +434,33 @@ test('agent proposal attribution can persist without modifying immutable evidenc
   assert.equal(result.discovery.sessions[0].status,'REQUIREMENTS_REVIEW');assert.equal(result.discovery.sessions[0].requirementsDigest,result.registry.integrityDigest);
   assert.equal((await f.requirements.reviseWithDiscovery(input)).idempotent,true);
 });
+
+test('feedback correction retains confirmed predecessor, stable IDs and one proposed successor under retry', async t => {
+  const { DeliveryFeedbackStore } = await import('../src/delivery-feedback-contracts.mjs');
+  const f = await localConfirmationFixture(t);
+  const { registry, discovery } = await f.requirements.confirmLocalWithDiscovery(f.confirm);
+  const requestId = crypto.randomUUID();
+  const input = { requestId, profileDigest: 'a'.repeat(64), reviewDigest: 'b'.repeat(64),
+    requirementId: 'REQ-F', observedBehavior: 'Blank greeting', expectedBehavior: 'Reject blanks' };
+  const { record: feedback } = await new DeliveryFeedbackStore(f.data, f.identity).recordReviewFeedback(input,
+    'local', async () => ({ projectId: f.identity.projectId, taskId: 't1', requirementIds: ['REQ-F'],
+      planId: 'p1', planRevision: 1, planDigest: 'd'.repeat(64), decision: 'APPROVED', attempts: [],
+      profileDigest: input.profileDigest, reviewDigest: input.reviewDigest, feedbackEligible: true }));
+  const { record, session } = await f.discovery.begin({ expectedRevision: discovery.revision, feedbackId: requestId,
+    intent: 'improve', objective: input.expectedBehavior, questions: [], investigation: discovery.sessions[0].investigation });
+  const proposal = { expectedRevision: registry.revision, expectedDigest: registry.integrityDigest,
+    expectedDiscoveryRevision: record.revision, expectedDiscoveryDigest: record.integrityDigest,
+    correctionDigest: feedback.feedbackDigest, sessionId: session.sessionId,
+    requirements: registry.requirements.map(item => ({ ...item, status: 'proposed',
+      sourceReferences: [...item.sourceReferences, 'feedback:' + requestId + ':' + feedback.feedbackDigest] })) };
+  await assert.rejects(f.requirements.reviseWithDiscovery({ ...proposal, correctionDigest: '0'.repeat(64) }),
+    /REQUIREMENTS_SESSION_INVALID/);
+  const first = await f.requirements.reviseWithDiscovery(proposal);
+  assert.equal((await f.requirements.reviseWithDiscovery(proposal)).idempotent, true);
+  assert.equal(first.registry.revision, registry.revision + 1);
+  assert.deepEqual(first.registry.requirements.map(r => r.requirementId), registry.requirements.map(r => r.requirementId));
+  assert(first.registry.requirements.every(r => r.status === 'proposed'));
+  const restored = await new GuidedProjectDiscoveryStore(f.data, f.identity).read();
+  assert.deepEqual(restored.sessions[0].supersededRequirements, registry);
+  assert.equal(restored.sessions[1].requirementsDigest, first.registry.integrityDigest);
+});

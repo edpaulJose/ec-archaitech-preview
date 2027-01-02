@@ -93,3 +93,15 @@ test('interrupted ADR publication exposes no partial revision and a supported re
   const retry = await store.upsert(decision('durable', { evidence: f.evidence, rationale: 'Interrupted revision' }), { expectedRevision: 1 });
   assert.equal(retry.revision, 2); assert.equal((await store.read()).revision, 2);
 });
+
+test('an unresolved comparison survives restart without implicitly selecting the first alternative', async t => {
+  const f = await fixture(t);
+  const store = new ArchitectureDecisionStore(f.data, f.identity);
+  const input = decision('DEC-OPEN', { evidence: f.evidence, selectedAlternativeId: undefined, rationale: 'Awaiting compatibility information' });
+  const saved = await store.upsert(input);
+  assert.equal(saved.recommendation.selectedAlternativeId, null);
+  assert.equal(saved.recommendation.status, 'unresolved');
+  const recovered = await new ArchitectureDecisionStore(f.data, f.identity).read();
+  assert.deepEqual(recovered.decisions[0].recommendation.rejectedAlternatives, []);
+  assert.equal(recovered.decisions[0].authority, 'recommendation-only');
+});

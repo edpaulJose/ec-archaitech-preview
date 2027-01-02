@@ -1,3 +1,4 @@
+import { DeliveryFeedbackStore, correctionSource } from './delivery-feedback-contracts.mjs';
 import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -137,16 +138,23 @@ export class GuidedProjectDiscoveryStore {
     } finally { await release(); }
   }
   async withLock(callback) { const release = await this.#lock(); try { return await callback(); } finally { await release(); } }
-  async begin({ intent = 'continue', objective, investigation, questions, expectedRevision }) {
+  async begin({ intent = 'continue', objective, investigation, questions, expectedRevision, feedbackId }) {
     const text = String(objective ?? '').trim();
     if (!text || text.length > 4000) throw new GuidedDiscoveryError('DISCOVERY_OBJECTIVE_REQUIRED');
     if (!['new', 'continue', 'improve'].includes(intent)) throw new GuidedDiscoveryError('DISCOVERY_INTENT_INVALID');
     if (investigation?.projectId !== this.binding.projectId || investigation?.projectIdentityDigest !== this.binding.projectIdentityDigest || investigation?.canonicalRepositoryRoot !== this.binding.canonicalRepositoryRoot || !investigation?.scanIdentity || !Array.isArray(questions)) throw new GuidedDiscoveryError('DISCOVERY_INVESTIGATION_INVALID');
     const current = await this.read();
-    const existing = current.sessions.findLast(item => item.objective === text && item.scanIdentity.scanIdentity === investigation.scanIdentity);
+    let correction;
+    if (feedbackId !== undefined) {
+      if (intent !== 'improve' || typeof feedbackId !== 'string') throw new GuidedDiscoveryError('DISCOVERY_SESSION_INVALID');
+      const history = await new DeliveryFeedbackStore(this.dataDirectory, this.binding).read();
+      try { correction = correctionSource(history, feedbackId); }
+      catch { throw new GuidedDiscoveryError('DISCOVERY_SESSION_INVALID'); }
+    }
+    const existing = current.sessions.findLast(item => item.correction?.requestId === feedbackId && item.objective === text && item.scanIdentity.scanIdentity === investigation.scanIdentity);
     if (existing) return { record: current, session: existing, idempotent: true };
     const record = await this.#mutate(expectedRevision, (previous, at) => {
-      const session = { sessionId: crypto.randomUUID(), projectId: this.binding.projectId, projectIdentityDigest: this.binding.projectIdentityDigest, canonicalRepositoryRoot: this.binding.canonicalRepositoryRoot, intent, objective: text, objectiveDigest: sha256(text), scanIdentity: { scanAt: investigation.scanAt, scanIdentity: investigation.scanIdentity }, investigation, questions: questions.map(item => ({ ...item })), responses: [], requirementIds: [], requirementsRevision: null, confirmedAt: null, status: questions.length ? 'QUESTIONING' : 'REQUIREMENTS_REVIEW', assumptions: [], risks: [], createdAt: at, updatedAt: at };
+      const session = { ...(correction ? { correction } : {}), sessionId: crypto.randomUUID(), projectId: this.binding.projectId, projectIdentityDigest: this.binding.projectIdentityDigest, canonicalRepositoryRoot: this.binding.canonicalRepositoryRoot, intent, objective: text, objectiveDigest: sha256(text), scanIdentity: { scanAt: investigation.scanAt, scanIdentity: investigation.scanIdentity }, investigation, questions: questions.map(item => ({ ...item })), responses: [], requirementIds: [], requirementsRevision: null, confirmedAt: null, status: questions.length ? 'QUESTIONING' : 'REQUIREMENTS_REVIEW', assumptions: [], risks: [], createdAt: at, updatedAt: at };
       return { ...previous, sessions: [...previous.sessions, session] };
     });
     return { record, session: record.sessions.at(-1), idempotent: false };

@@ -916,7 +916,7 @@ export function createWorkspaceServer({ clients = new Set(), dataDirectory = def
         if (request.method !== 'POST') return sendJson(response, 405, { error: 'METHOD_NOT_ALLOWED' });
         const input = await readJsonBody(request);
         if (!discoveryRoute[2]) {
-          if (Object.keys(input).some(field => !['intent', 'objective', 'expectedRevision'].includes(field))) throw new Error('REQUEST_AUTHORITY_FIELDS_REJECTED');
+          if (Object.keys(input).some(field => !['intent', 'objective', 'expectedRevision', 'feedbackId'].includes(field))) throw new Error('REQUEST_AUTHORITY_FIELDS_REJECTED');
           if (!project.lastScan || !project.lastScanAt) throw new GuidedDiscoveryError('DISCOVERY_SCAN_REQUIRED');
           const observedScan = await scanRepository(project.repositoryPath);
           const context = await collectAssistantSourceContext(project.repositoryPath, observedScan, { question: input.objective });
@@ -924,7 +924,7 @@ export function createWorkspaceServer({ clients = new Set(), dataDirectory = def
           const persistedInvestigation = summarizeRepositoryInvestigation({ projectIdentity: identity, project, scan: project.lastScan, scanAt: project.lastScanAt, context: persistedContext });
           const investigation = summarizeRepositoryInvestigation({ projectIdentity: identity, project, scan: observedScan, scanAt: project.lastScanAt, context });
           if (persistedInvestigation.scanIdentity !== investigation.scanIdentity) throw new Error('PROJECT_STATE_STALE');
-          const { record, session, idempotent } = await store.begin({ intent: input.intent, objective: input.objective, investigation, questions: buildAdaptiveDiscoveryQuestions(input.objective), expectedRevision: input.expectedRevision });
+          const { record, session, idempotent } = await store.begin({ feedbackId: input.feedbackId, intent: input.intent, objective: input.objective, investigation, questions: buildAdaptiveDiscoveryQuestions(input.objective), expectedRevision: input.expectedRevision });
           const lifecycle = new ProjectLifecycleStore(dataDirectory, identity);
           const existingLifecycle = await lifecycle.read();
           if (!existingLifecycle) await lifecycle.create({ intent: input.intent, objective: session.objective }).catch(error => { if (error.code !== 'LIFECYCLE_CONFLICT') throw error; });
@@ -955,7 +955,7 @@ export function createWorkspaceServer({ clients = new Set(), dataDirectory = def
           return sendJson(response, 200, { requirements: result.registry, discovery: result.discovery, session: result.discovery.sessions.find(item => item.sessionId === session.sessionId), idempotent: result.idempotent, planApproval: 'NOT_APPROVED', executionAuthorization: 'NOT_GRANTED' });
         }
         if (discoveryRoute[3] === 'requirements') {
-          if (Object.keys(input).some(field => !['expectedRevision', 'expectedRequirementsRevision'].includes(field))) throw new Error('REQUEST_AUTHORITY_FIELDS_REJECTED');
+          if (Object.keys(input).some(field => !['expectedRevision', 'expectedRequirementsRevision', 'correctionDigest'].includes(field))) throw new Error('REQUEST_AUTHORITY_FIELDS_REJECTED');
           if (input.expectedRevision !== record.revision) throw new GuidedDiscoveryError('DISCOVERY_REVISION_CONFLICT');
           if (session.status !== 'REQUIREMENTS_REVIEW' || session.questions.some(item => item.resolution === 'open')) throw new GuidedDiscoveryError('DISCOVERY_QUESTIONS_UNRESOLVED');
           const requirements = requirementsStore, current = await requirements.read();
@@ -970,22 +970,47 @@ export function createWorkspaceServer({ clients = new Set(), dataDirectory = def
           const repositoryReferences = session.investigation.observed.relevantFiles.slice(0, 16).map(item => ({ reference: `repository:${item.path}`, kind: 'repository-source', digest: item.digest, status: 'CURRENT' }));
           const combinedEvidence = [...objectiveReferences, ...clarificationReferences, repositoryScanEvidence, ...repositoryReferences];
           const criteria = [...new Set([`The application satisfies the stated outcome: ${session.objective}`, ...answers.map(value => `The agreed behavior is observable: ${value}`), 'Relevant automated verification is identified and its result is not represented as passed until it is run.'])];
-          const base = { classification: 'functional', status: 'proposed', assumptions: deferred, constraints: ['Project-bound changes; planning does not authorize execution.'], ambiguities: deferred, exclusions: ['Provider execution', 'Developer execution', 'Deployment'], acceptanceCriteria: criteria, sourceReferences: [`objective:${session.sessionId}`, ...session.questions.filter(item => item.resolution === 'answered').map(item => `clarification:${item.questionId}`), repositoryScanReference, ...repositoryReferences.map(item => item.reference)], evidence: combinedEvidence, unresolvedQuestions: [], dependencies: [], securityImplications: ['No execution authority follows from requirements confirmation.'] };
+          const base = { classification: 'functional', status: 'proposed', assumptions: deferred, constraints: ['Project-bound changes; planning does not authorize execution.'], ambiguities: deferred, exclusions: ['Provider execution', 'Developer execution', 'Deployment'], acceptanceCriteria: criteria, sourceReferences: [`objective:${session.sessionId}`, ...(session.correction ? [`feedback:${session.correction.requestId}:${session.correction.feedbackDigest}`] : []), ...session.questions.filter(item => item.resolution === 'answered').map(item => `clarification:${item.questionId}`), repositoryScanReference, ...repositoryReferences.map(item => item.reference)], evidence: combinedEvidence, unresolvedQuestions: [], dependencies: [], securityImplications: ['No execution authority follows from requirements confirmation.'] };
           const functionalId = `REQ-F-${sessionKey}`, qualityId = `REQ-NF-${sessionKey}`;
           const assumptions = [...deferred, ...(session.investigation.observed.omittedRelevantFiles.length ? [`Additional potentially relevant files were omitted from the bounded investigation: ${session.investigation.observed.omittedRelevantFiles.join(', ')}`] : [])];
           const risks = [...(session.investigation.observed.dirty ? ['The repository working tree was dirty at the observed scan.'] : []), ...(session.investigation.observed.omittedRelevantFiles.length ? ['The bounded source context may not include every relevant implementation file.'] : [])];
-          const result = await requirements.reviseWithDiscovery({ sessionId: session.sessionId,
+          const publish = requirementsSet => requirements.reviseWithDiscovery({ sessionId: session.sessionId,
             expectedRevision: current.revision, expectedDigest: current.integrityDigest,
             expectedDiscoveryRevision: record.revision, expectedDiscoveryDigest: record.integrityDigest,
-            requirements: [
+            requirements: requirementsSet, sessionAssumptions: assumptions, sessionRisks: risks,
+            correctionDigest: input.correctionDigest,
+          });
+          let result;
+          if (session.correction) {
+            const source = session.correction;
+            if (input.correctionDigest !== source.feedbackDigest || request.headers.origin !== 'http://' + request.headers.host ||
+                !request.headers['content-type']?.startsWith('application/json') || await requiresGitHubRequirementsOwner(project, identity))
+              return sendJson(response, 403, { error: 'CORRECTION_REVIEW_REQUIRED' });
+            requestSession(input);
+            result = await new EngineeringPlanStore(dataDirectory, identity).withLockedRegistry(async () => {
+              const review = await readTaskReconciliation({ dataDirectory, project, selection: source });
+              if (!review.feedbackEligible || !review.feedback.some(entry => entry.requestId === source.requestId &&
+                  entry.requirementId === source.requirementId && entry.reviewedDigest === source.reviewDigest) ||
+                  (await inspectRepositoryUnderstanding({ dataDirectory, projectIdentity: identity })).status !== 'CURRENT')
+                throw new Error('PROJECT_STATE_STALE');
+              return publish(current.requirements.map(prior => {
+                const target = prior.requirementId === source.requirementId;
+                return { ...prior, status: 'proposed', sourceReferences: base.sourceReferences, evidence: combinedEvidence,
+                  text: target ? prior.text + '\n' + session.objective : prior.text,
+                  acceptanceCriteria: target ? [...new Set([...prior.acceptanceCriteria, ...criteria])] : prior.acceptanceCriteria,
+                  assumptions: [...new Set([...prior.assumptions, ...deferred])] };
+              }));
+            }, { historicalRead: true });
+          } else {
+            if (input.correctionDigest !== undefined) throw new Error('REQUEST_AUTHORITY_FIELDS_REJECTED');
+            result = await publish([
               { ...base, requirementId: functionalId, text: [session.objective, ...answers.map(value => `Clarification: ${value}`)].join('\n') },
               { ...base, requirementId: qualityId, classification: 'non-functional',
                 text: 'Preserve repository conventions, project isolation, and truthful verification status; keep implementation and execution separately authorized.',
                 acceptanceCriteria: ['The plan is grounded in current repository evidence.', 'No execution or deployment is initiated by discovery or planning.'],
                 securityImplications: ['Project isolation remains enforced.', 'Human plan approval and execution authorization remain separate.'] },
-            ],
-            sessionAssumptions: assumptions, sessionRisks: risks,
-          });
+            ]);
+          }
           return sendJson(response, 200, { discovery: result.discovery,
             session: result.discovery.sessions.find(item => item.sessionId === session.sessionId),
             requirements: result.registry, idempotent: result.idempotent,
@@ -1018,7 +1043,7 @@ export function createWorkspaceServer({ clients = new Set(), dataDirectory = def
         const saved = await requirements.upsert(input, { expectedRevision: input.expectedRevision ?? null });
         return sendJson(response, 200, { requirement: saved, registry: await requirements.read() });
       }
-      const reviewRoute = url.pathname.match(/^\/api\/projects\/([0-9a-f-]+)\/task-reconciliation(?:\/(feedback))?$/i);
+      const reviewRoute = url.pathname.match(/^\/api\/projects\/([0-9a-f-]+)\/task-reconciliation(?:\/(feedback|user-test))?$/i);
       if (reviewRoute) {
         if (request.method !== (reviewRoute[2] ? 'POST' : 'GET')) return sendJson(response, 405, { error: 'METHOD_NOT_ALLOWED' });
         const fields = ['taskId', 'planId', 'planRevision', 'planDigest', 'operationId'];
@@ -1059,11 +1084,11 @@ export function createWorkspaceServer({ clients = new Set(), dataDirectory = def
             const input = await readJsonBody(request);
             const session = requestSession(input);
             const saved = await new EngineeringPlanStore(dataDirectory, identity).withLockedRegistry(async () =>
-              new DeliveryFeedbackStore(dataDirectory, identity).recordReviewFeedback(input, session.identityDigest, async () => {
+              new DeliveryFeedbackStore(dataDirectory, identity)[reviewRoute[2] === 'feedback' ? 'recordReviewFeedback' : 'recordUserTest'](input, session.identityDigest, async () => {
                 const review = await read();
                 return { ...review, profileDigest: await feedbackProfile(identity, review) };
               }), { historicalRead: true });
-            return sendJson(response, 200, { requestId: saved.record.feedbackId, idempotent: saved.idempotent });
+            return sendJson(response, 200, { requestId: saved.record.feedbackId ?? saved.record.requestId, idempotent: saved.idempotent });
           }
           const first = await read(), reconciliation = await read();
           if (JSON.stringify(first) !== JSON.stringify(reconciliation)) throw Error('REVIEW_STATE_CHANGED');

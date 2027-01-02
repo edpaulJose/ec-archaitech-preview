@@ -175,3 +175,17 @@ test('membership or approval revocation prevents consumption and preserves unuse
     } } }));
   await assert.rejects(g.consume(), /EXECUTION_GRANT_CONSUME_DENIED/);
 });
+
+test('grant deadline is rechecked at publication after asynchronous admission', async t => {
+  const f = await fixture(t);
+  await f.issue();
+  const currentTime = Date.now();
+  t.mock.method(Date, 'now', () => currentTime);
+  await assert.rejects(f.consume({ verifyCurrent: async () => {
+    Date.now.mock.mockImplementation(() => currentTime + 120000);
+    return true;
+  } }), /EXECUTION_GRANT_CONSUME_DENIED/);
+  Date.now.mock.restore();
+  const current = await f.repository.transact(f.binding);
+  assert.equal(current.view.state.executionGrants['grant-one'].status, 'ISSUED');
+});

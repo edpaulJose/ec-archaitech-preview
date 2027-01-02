@@ -31,3 +31,37 @@ test('separate processes cannot both acquire the same task lease', async t => {
   const outputs = await Promise.all(children.map(child => new Promise(resolve => { let output = ''; child.stdout.on('data', data => { output += data; }); child.on('close', () => resolve(output.trim())); })));
   assert.equal(outputs.filter(output => output.startsWith('ACQUIRED:')).length, 1); assert.equal(outputs.filter(output => output.startsWith('REJECTED:')).length, 1);
 });
+
+test('a withdrawn external predecessor blocks both legs of a diamond without inventing a lease', async t => {
+  const { eligibleTaskIds } = await import('../src/task-orchestration.mjs');
+  const f = await fixture(t);
+  const schedule = createTaskSchedule({ projectIdentity: f.identity, planIdentity: 'plan:r1',
+    planDigest: 'a'.repeat(64), tasks: [
+      { taskId: 'a' }, { taskId: 'b', dependencies: ['a'] }, { taskId: 'c', dependencies: ['a'] },
+      { taskId: 'd', dependencies: ['b','c'] },
+    ] });
+  assert.deepEqual(eligibleTaskIds(schedule, new Set(['a'])), ['b','c']);
+  assert.deepEqual(eligibleTaskIds(schedule, new Set(['a','b'])), ['c']);
+  assert.deepEqual(eligibleTaskIds(schedule, new Set(['a','b','c'])), ['d']);
+  assert.deepEqual(eligibleTaskIds(schedule, new Set(['b','c'])), ['a']);
+  assert.deepEqual(schedule.leases, []);
+  const store = new TaskOrchestrationStore(f.data, f.identity);
+  await store.create(schedule);
+  assert.deepEqual(await store.ready(schedule.scheduleId), ['a']);
+  await assert.rejects(store.acquire(schedule.scheduleId, 'd', { acceptedPredecessors: ['a','b','c'] }), /NOT_READY/);
+  assert.deepEqual(await store.get(schedule.scheduleId), schedule);
+});
+
+test('a complete valid schedule cannot be substituted for a different plan at read or acquire', async t => {
+  const f = await fixture(t);
+  const store = new TaskOrchestrationStore(f.data, f.identity);
+  const make = digest => createTaskSchedule({ projectIdentity: f.identity, planIdentity: 'plan:r1',
+    planDigest: digest.repeat(64), tasks: [{ taskId: 'a' }] });
+  const a = make('a'), b = make('b');
+  await store.create(a);
+  const file = path.join(f.data, 'task-orchestration', f.identity.projectId, a.scheduleId + '.json');
+  await fs.writeFile(file, JSON.stringify(b));
+  await assert.rejects(store.ready(a.scheduleId), /SCHEDULE_CONFLICT/);
+  await assert.rejects(store.acquire(a.scheduleId, 'a'), /SCHEDULE_CONFLICT/);
+  assert.deepEqual(JSON.parse(await fs.readFile(file)), b);
+});

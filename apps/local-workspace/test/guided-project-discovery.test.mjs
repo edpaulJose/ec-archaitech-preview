@@ -132,3 +132,27 @@ test('notification and validation discovery asks focused decisions without inven
   const input=buildAdaptiveDiscoveryQuestions('Trim whitespace and reject blank input names');assert(input.some(q=>q.dimension==='input-validation'));
   assert(!input.some(q=>q.text.includes('Name must not be empty')));
 });
+
+test('improvement discovery persists project-specific feedback provenance and rejects substituted links', async t => {
+  const f = await fixture(t);
+  const { DeliveryFeedbackStore } = await import('../src/delivery-feedback-contracts.mjs');
+  const feedback = new DeliveryFeedbackStore(f.data, f.identity);
+  const requestId = crypto.randomUUID();
+  const input = { requestId, profileDigest: 'a'.repeat(64), reviewDigest: 'b'.repeat(64), requirementId: 'r1',
+    classification: 'CLARIFICATION', observedBehavior: 'Label unclear', expectedBehavior: 'Label states unit' };
+  const saved = await feedback.recordReviewFeedback(input, 'local', async () => ({
+    projectId: f.project.id, requirementIds: ['r1'], taskId: 'task', planId: 'plan', planRevision: 1,
+    planDigest: 'c'.repeat(64), attempts: [], decision: 'APPROVED', feedbackEligible: true,
+    profileDigest: input.profileDigest, reviewDigest: input.reviewDigest }));
+  const store = new GuidedProjectDiscoveryStore(f.data, f.identity);
+  const args = { intent: 'improve', objective: 'Clarify units', investigation: f.investigation,
+    questions: [], expectedRevision: 0, feedbackId: requestId };
+  await assert.rejects(store.begin({ ...args, feedbackId: crypto.randomUUID() }), /DISCOVERY_SESSION_INVALID/);
+  await assert.rejects(store.begin({ ...args, intent: 'new' }), /DISCOVERY_SESSION_INVALID/);
+  const started = await store.begin(args);
+  assert.equal(started.session.correction.feedbackDigest, saved.record.feedbackDigest);
+  assert.equal((await store.begin(args)).idempotent, true);
+  const reopened = await new GuidedProjectDiscoveryStore(f.data, f.identity).read();
+  assert.deepEqual(reopened.sessions[0].correction, started.session.correction);
+  assert.equal(reopened.sessions[0].status, 'REQUIREMENTS_REVIEW');
+});

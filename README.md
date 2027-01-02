@@ -75,6 +75,14 @@ Read-only clients discover ten tools. Explicit consent to `--allow-discovery` an
 
 Codex CLI has retrieved project context and guidance. Claude Code 2.1.100 has connected and listed tools across permission changes. Cursor configuration has passed direct protocol checks. Actual Claude and Cursor tool invocation remains unqualified. The standalone build is qualified on macOS arm64 with Node 26.13.0.
 
+### Review work and request changes
+
+After an approved plan has tasks, ask your assistant to call `task_reconciliation` with the task ID, or run `ec-archaitech tasks reconcile --task TASK_ID` with the local server running. Workhub shows the same review under **Tasks → Review external work**. Check which source version the results cover. Missing results mean the check was not observed.
+
+Use **Record a manual test** for what you personally tried. Do not paste secrets. A manual report cannot verify a criterion, approve delivery or unlock another task. To request changes, select the requirement, describe the problem and expected behavior, then choose **Prepare follow-up objective**. Review the objective, answer the questions and prepare revised requirements in Workhub. The prior confirmation stays in history. Review and confirm the replacement separately before planning again.
+
+These local forms require current repository understanding and an eligible plan. Protected projects retain their own owner policy. Authoritative external acceptance and controlled execution remain unavailable.
+
 ### Troubleshooting and removal
 
 - Backend unavailable or port occupied? Check `ec-archaitech doctor` and

@@ -600,7 +600,7 @@ export class RequirementsStore {
   }
 
   async reviseWithDiscovery({ sessionId, requirements: proposed, expectedRevision, expectedDigest,
-    expectedDiscoveryRevision, expectedDiscoveryDigest, sessionAssumptions, sessionRisks }) {
+    expectedDiscoveryRevision, expectedDiscoveryDigest, sessionAssumptions, sessionRisks, correctionDigest }) {
     if (!Array.isArray(proposed) || ![2, 9, 12].includes(proposed.length) || new Set(proposed.map(item => item.requirementId)).size !== proposed.length) throw new RequirementsError('REQUIREMENTS_SET_INVALID');
     if ([9, 12].includes(proposed.length)) {
       const ids = new Set(proposed.map(item => item.requirementId));
@@ -613,7 +613,7 @@ export class RequirementsStore {
       const visit = id => { if (visiting.has(id)) throw new RequirementsError('REQUIREMENTS_DEPENDENCY_CYCLE'); if (visited.has(id)) return; visiting.add(id); for (const dep of proposed.find(item => item.requirementId === id).dependencies) visit(dep); visiting.delete(id); visited.add(id); };
       for (const id of ids) visit(id);
     }
-    const fingerprint = requestDigest({ sessionId, proposed: proposed.map(item => Object.fromEntries(inputFields.map(field => [field, item[field] ?? null]))).sort((a, b) => a.requirementId.localeCompare(b.requirementId)), expectedRevision, expectedDigest, expectedDiscoveryRevision, expectedDiscoveryDigest, sessionAssumptions: sessionAssumptions == null ? null : unique(sessionAssumptions), sessionRisks: sessionRisks == null ? null : unique(sessionRisks) });
+    const fingerprint = requestDigest({ sessionId, ...(correctionDigest ? { correctionDigest } : {}), proposed: proposed.map(item => Object.fromEntries(inputFields.map(field => [field, item[field] ?? null]))).sort((a, b) => a.requirementId.localeCompare(b.requirementId)), expectedRevision, expectedDigest, expectedDiscoveryRevision, expectedDiscoveryDigest, sessionAssumptions: sessionAssumptions == null ? null : unique(sessionAssumptions), sessionRisks: sessionRisks == null ? null : unique(sessionRisks) });
     await this.recover();
     const release = await this.#lock();
     try {
@@ -626,9 +626,24 @@ export class RequirementsStore {
         if (current.revision !== expectedRevision || current.integrityDigest !== expectedDigest) throw new RequirementsError('REQUIREMENTS_REVISION_CONFLICT');
         if (currentDiscovery.revision !== expectedDiscoveryRevision || currentDiscovery.integrityDigest !== expectedDiscoveryDigest) throw new RequirementsError('DISCOVERY_REVISION_CONFLICT');
         const session = currentDiscovery.sessions.find(item => item.sessionId === sessionId);
+        // Starting a correction is distinct from editing a pending draft. The
+        // previous confirmed pair remains readable on its discovery session.
+        let predecessor;
+        if (correctionDigest !== undefined) {
+          const source = session?.correction;
+          predecessor = currentDiscovery.sessions.find(item => item.sessionId === current.lastLocalConfirmation?.sessionId);
+          if (!source || source.feedbackDigest !== correctionDigest || session.intent !== 'improve' ||
+              currentDiscovery.sessions.at(-1) !== session || session.requirementIds.length || session.requirementsRevision != null ||
+              current.initiatives || predecessor?.status !== 'CONFIRMED' || predecessor.requirementsDigest !== current.integrityDigest ||
+              predecessor.requirementsRevision !== current.revision || current.requirements.length !== 2 || proposed.length !== 2 ||
+              !current.requirements.some(item => item.requirementId === source.requirementId) ||
+              current.requirements.some(item => item.status !== 'accepted-for-planning' || !predecessor.requirementIds.includes(item.requirementId)) ||
+              proposed.some(item => !item.sourceReferences?.includes(`feedback:${source.requestId}:${correctionDigest}`)))
+            throw new RequirementsError('REQUIREMENTS_SESSION_INVALID');
+        }
         const initial = [2, 9].includes(proposed.length) && current.revision === 0 && current.requirements.length === 0 && session?.requirementIds.length === 0 && session?.requirementsRevision == null;
-        if (!session || session.status !== 'REQUIREMENTS_REVIEW' || (!initial && (session.requirementsRevision !== current.revision || session.requirementIds.length !== proposed.length || current.requirements.length !== proposed.length)) || session.questions.some(item => item.resolution === 'open')) throw new RequirementsError('REQUIREMENTS_SESSION_INVALID');
-        if (proposed.some(item => (!initial && !session.requirementIds.includes(item.requirementId)) || item.status !== 'proposed' || !REQUIREMENT_CLASSIFICATIONS.includes(item.classification) || !Array.isArray(item.acceptanceCriteria) || !item.acceptanceCriteria.length || item.acceptanceCriteria.some(value => !String(value).trim()))) throw new RequirementsError('REQUIREMENTS_SET_INVALID');
+        if (!session || session.status !== 'REQUIREMENTS_REVIEW' || (!initial && !predecessor && (session.requirementsRevision !== current.revision || session.requirementIds.length !== proposed.length || current.requirements.length !== proposed.length)) || session.questions.some(item => item.resolution === 'open')) throw new RequirementsError('REQUIREMENTS_SESSION_INVALID');
+        if (proposed.some(item => (!initial && !(predecessor ?? session).requirementIds.includes(item.requirementId)) || item.status !== 'proposed' || !REQUIREMENT_CLASSIFICATIONS.includes(item.classification) || !Array.isArray(item.acceptanceCriteria) || !item.acceptanceCriteria.length || item.acceptanceCriteria.some(value => !String(value).trim()))) throw new RequirementsError('REQUIREMENTS_SET_INVALID');
         const at = now();
         const nextRequirements = proposed.map(item => {
           const prior = current.requirements.find(value => value.requirementId === item.requirementId);
@@ -638,7 +653,7 @@ export class RequirementsStore {
           const objectiveTrace = evidence.some(value => value.kind === 'user-objective' && value.status === 'CURRENT');
           const repositoryTrace = evidence.some(value => value.kind === 'repository-source' && value.status === 'CURRENT') ||
             evidence.some(value => value.kind === 'repository-scan' && value.status === 'CURRENT' && value.digest === session.scanIdentity.scanIdentity);
-          if ((!initial && (canonicalJson(evidence) !== canonicalJson(prior.evidence) || canonicalJson(unique(item.sourceReferences)) !== canonicalJson(prior.sourceReferences))) || !objectiveTrace || !repositoryTrace) throw new RequirementsError('REQUIREMENTS_TRACEABILITY_REQUIRED');
+          if ((!initial && !predecessor && (canonicalJson(evidence) !== canonicalJson(prior.evidence) || canonicalJson(unique(item.sourceReferences)) !== canonicalJson(prior.sourceReferences))) || !objectiveTrace || !repositoryTrace) throw new RequirementsError('REQUIREMENTS_TRACEABILITY_REQUIRED');
           const revision = (prior?.revision ?? 0) + 1;
           return { ...prior, requirementId: item.requirementId, classification: item.classification, text: String(item.text ?? '').trim(), status: 'proposed', priority: item.priority == null ? null : String(item.priority), assumptions: unique(item.assumptions), constraints: unique(item.constraints), ambiguities: unique(item.ambiguities), exclusions: unique(item.exclusions), acceptanceCriteria: item.acceptanceCriteria.map(String), sourceReferences: unique(item.sourceReferences), evidence, unresolvedQuestions: unique(item.unresolvedQuestions), dependencies: unique(item.dependencies), securityImplications: unique(item.securityImplications), revision, history: [...(prior?.history ?? []), { revision, at, status: 'proposed', evidenceStatuses: evidence.map(value => value.status), sourceReferences: unique(item.sourceReferences) }], updatedAt: at };
         });
@@ -651,7 +666,9 @@ export class RequirementsStore {
                 digest: sha256(canonicalJson(nextRequirements)), status: 'PROPOSED' }] } : item) } : {}),
           updatedAt: at, lastGovernedRevision: { sessionId, fingerprint } };
         next.integrityDigest = recordDigest(next);
-        const nextDiscovery = { ...currentDiscovery, revision: currentDiscovery.revision + 1, sessions: currentDiscovery.sessions.map(item => item.sessionId === sessionId ? { ...item, requirementIds: next.requirements.map(value => value.requirementId), requirementsRevision: next.revision, requirementsDigest: next.integrityDigest, ...(sessionAssumptions == null ? {} : { assumptions: unique(sessionAssumptions) }), ...(sessionRisks == null ? {} : { risks: unique(sessionRisks) }), updatedAt: at } : item), updatedAt: at };
+        const nextDiscovery = { ...currentDiscovery, revision: currentDiscovery.revision + 1, sessions: currentDiscovery.sessions.map(item =>
+          item === predecessor ? { ...item, supersededRequirements: current, supersededBy: sessionId } :
+          item.sessionId === sessionId ? { ...item, requirementIds: next.requirements.map(value => value.requirementId), requirementsRevision: next.revision, requirementsDigest: next.integrityDigest, ...(sessionAssumptions == null ? {} : { assumptions: unique(sessionAssumptions) }), ...(sessionRisks == null ? {} : { risks: unique(sessionRisks) }), updatedAt: at } : item), updatedAt: at };
         nextDiscovery.integrityDigest = recordDigest(nextDiscovery);
         await commitTransaction(this.dataDirectory, this.projectIdentity.projectId, { fingerprint, previousRequirementsDigest: current.integrityDigest, previousDiscoveryDigest: currentDiscovery.integrityDigest, nextRequirements: next, nextDiscovery });
         await atomicRecordWrite(this.#file(), next);
