@@ -114,6 +114,11 @@ export function requireCurrentFeedback(review, source) {
 export class DeliveryFeedbackStore {
   constructor(dataDirectory, projectIdentity) { this.dataDirectory = dataDirectory; this.projectIdentity = binding(projectIdentity); }
   #file() { return path.join(this.dataDirectory, 'delivery-feedback', `${this.projectIdentity.projectId}.json`); }
+  async withLockedFeedback(action) {
+    const release = await this.#lock();
+    try { return await action(await this.read()); }
+    finally { await release(); }
+  }
   async #lock() {
     const file = this.#file();
     const legacy = file + '.lock';

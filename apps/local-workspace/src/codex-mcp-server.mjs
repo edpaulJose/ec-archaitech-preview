@@ -1,3 +1,4 @@
+import { recoveryAction } from './project-lifecycle.mjs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -291,9 +292,7 @@ export async function handleMcpMessage(message, options = {}) {
     return { ...base, result: { content: [{ type: 'text', text: JSON.stringify(value) }] } };
   } catch (error) {
     const code = /^MCP_|^GUIDANCE_/.test(error?.message ?? '') ? error.message : 'MCP_CONTEXT_UNAVAILABLE';
-    const recovery = code === 'MCP_CONTEXT_STALE' || error.backendCode === 'PROJECT_STATE_STALE'
-      ? 'Run ec-archaitech projects refresh in the registered project. Review affected discovery and plan records before retrying.'
-      : null;
+    const recovery = recoveryAction(code === 'MCP_CONTEXT_STALE' ? 'TASK_CONTEXT_REPOSITORY_STALE' : error.backendCode);
     return { ...base, result: { isError: true, ...(recovery ? { _meta: { nextAction: recovery } } : {}), content: [{ type: 'text', text: (['task_context', 'execution_readiness', 'task_reconciliation'].includes(message.params?.name) || message.params?.name?.startsWith('discovery_') || planningDefinitions.some(item => item.name === message.params?.name)) ? JSON.stringify({ code, ...(error.backendCode ? { backendCode: error.backendCode } : {}), nextAction: recovery ?? 'Reread the bound project state; resolve conflicts or obtain the required human decision. No automatic retry.' }) : code }] } };
   }
 }

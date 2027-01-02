@@ -22,7 +22,7 @@ import { createTaskSchedule, TaskOrchestrationStore } from './task-orchestration
 import { evaluateExecutionAdmission } from './execution-admission.mjs';
 import { DisposableExecutionWorkspaceStore } from './disposable-execution-workspace.mjs';
 import { ProviderQualificationStore } from './provider-qualification.mjs';
-import { readTaskReconciliation, buildProjectWorkspace, projectWorkspaceSection, readEngineeringPlanProjection } from './workspace-read-models.mjs';
+import { readVerifierConfiguration, readReviewProjects, readTaskReconciliation, buildProjectWorkspace, projectWorkspaceSection, readEngineeringPlanProjection } from './workspace-read-models.mjs';
 import { analyzeTaskImpact } from './task-dependency-intelligence.mjs';
 import { analyzeArchitecture, analyzeArchitectureImpact, trackArchitectureChanges } from './architecture-relationship-intelligence.mjs';
 import { AgentRuntime } from './agent-runtime.mjs';
@@ -31,7 +31,7 @@ import { ProjectProfileStore } from './repository-profile.mjs';
 import { readCurrentGraphSnapshot } from './knowledge-graph.mjs';
 import { EngineeringMemoryStore } from './engineering-memory.mjs';
 import { collectGitEvidence } from './git-intelligence.mjs';
-import { ProjectLifecycleStore } from './project-lifecycle.mjs';
+import { recoveryAction, ProjectLifecycleStore } from './project-lifecycle.mjs';
 import { RequirementsStore } from './requirements-registry.mjs';
 import { ArchitectureDecisionStore, readArchitectureContext } from './architecture-decisions.mjs';
 import { buildAdaptiveDiscoveryQuestions, GuidedDiscoveryError, GuidedProjectDiscoveryStore, summarizeRepositoryInvestigation } from './guided-project-discovery.mjs';
@@ -305,7 +305,7 @@ function requestError(error) {
     ['APPROVAL_NOT_ACTIVE', [409, 'The approval is not active.']],
   ]);
   const entry = known.get(error?.message);
-  return entry ? [entry[0], entry[1], error.message] : [500, 'The request could not be completed.', 'REQUEST_FAILED'];
+  return entry ? [entry[0], recoveryAction(error.message) ?? entry[1], error.message] : [500, 'The request could not be completed.', 'REQUEST_FAILED'];
 }
 
 function planRequirementsBinding(plan) {
@@ -423,19 +423,7 @@ export function createWorkspaceServer({ clients = new Set(), dataDirectory = def
   commissionProtection = process.env.EC_COMMISSION_PROTECTION === '1',
   offlineVerifierConfig = process.env.EC_OFFLINE_VERIFIER_CONFIG } = {}) {
   let verificationRecovery = { status: offlineVerifierConfig ? 'PENDING' : 'NOT_CONFIGURED' };
-  const verifierConfiguration = async () => {
-    if (!offlineVerifierConfig) return null;
-    if (!path.isAbsolute(offlineVerifierConfig)) throw new Error('INVALID_CONFIGURATION');
-    const handle = await fs.open(offlineVerifierConfig, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
-    let configuration;
-    try {
-      const stat = await handle.stat();
-      if (!stat.isFile() || stat.nlink !== 1 || stat.uid !== process.getuid() || (stat.mode & 0o077) || stat.size > 65536) throw new Error('INVALID_CONFIGURATION');
-      configuration = JSON.parse(await handle.readFile('utf8'));
-    } finally { await handle.close(); }
-    if (await fs.realpath(configuration.dataDirectory) !== await fs.realpath(dataDirectory)) throw new Error('DATA_ROOT_MISMATCH');
-    return configuration;
-  };
+  const verifierConfiguration = () => readVerifierConfiguration(dataDirectory, offlineVerifierConfig);
   const recoverVerification = async () => {
     if (!offlineVerifierConfig) return;
     try {
@@ -544,16 +532,7 @@ export function createWorkspaceServer({ clients = new Set(), dataDirectory = def
   };
   // loadRegistry commissions the data directory and chmods it. Review
   // requests must only read an existing registry, even on an empty install.
-  const reviewProjects = async () => {
-    const file = await fs.open(path.join(dataDirectory, 'projects.json'), constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
-    try {
-      if (!(await file.stat()).isFile()) throw Error('PROJECT_REGISTRY_INVALID');
-      const record = JSON.parse(await file.readFile('utf8'));
-      if (record.schema !== 'EC-AIRCHITECT-PROJECT-REGISTRY-V1' || !Array.isArray(record.projects)) throw Error('PROJECT_REGISTRY_INVALID');
-      await checkInstallation(dataDirectory, record.projects, protection);
-      return record.projects;
-    } finally { await file.close(); }
-  };
+  const reviewProjects = () => readReviewProjects(dataDirectory, protection);
   const currentReview = async (projectId, selection) => {
     const matches = (await reviewProjects()).filter(item => item.id === projectId);
     if (matches.length !== 1) throw Error('REVIEW_PROJECT_UNAVAILABLE');
@@ -900,23 +879,22 @@ export function createWorkspaceServer({ clients = new Set(), dataDirectory = def
         const project = await getProject(discoveryRoute[1]);
         const identity = await createProjectIdentity(project);
         const store = new GuidedProjectDiscoveryStore(dataDirectory, identity);
-        const checkedCorrection = async (source, action) => {
+        const checkedCorrection = async (source, action, publishing = false) => {
           if (request.headers.origin !== 'http://' + request.headers.host ||
               !request.headers['content-type']?.startsWith('application/json') || await requiresGitHubRequirementsOwner(project, identity))
             return null;
           const actor = requestSession({});
           if (actor.identityDigest !== project.ownerIdentityDigest) throw new Error('APPROVAL_ROLE_REQUIRED');
-          return new EngineeringPlanStore(dataDirectory, identity).withLockedRegistry(async () => {
-            const validate = async () => {
-              const review = await currentReview(project.id, source);
-              try { return requireCurrentFeedback(review, source); }
-              catch { throw new Error('PROJECT_STATE_STALE'); }
-            };
-            const entry = await validate();
-            const publish = action(entry);
-            await validate();
-            return publish();
-          }, { historicalRead: true });
+          const prepare = async () => {
+            const review = await currentReview(project.id, source);
+            try { requireCurrentFeedback(review, source); }
+            catch { throw new Error('PROJECT_STATE_STALE'); }
+            return action();
+          };
+          // The registry takes its own plan lock before publishing a correction.
+          if (publishing) return (await prepare())();
+          return new EngineeringPlanStore(dataDirectory, identity).withLockedRegistry(
+            async () => (await prepare())(), { historicalRead: true });
         };
         const currentFreshness = async session => {
           if (!session || session.projectId !== project.id || session.projectIdentityDigest !== identity.identityDigest || session.canonicalRepositoryRoot !== identity.repositoryRoot) throw new GuidedDiscoveryError('DISCOVERY_PROJECT_BINDING_MISMATCH');
@@ -963,7 +941,7 @@ export function createWorkspaceServer({ clients = new Set(), dataDirectory = def
           if (!existingLifecycle) await lifecycle.create({ intent: input.intent, objective: session.objective }).catch(error => { if (error.code !== 'LIFECYCLE_CONFLICT') throw error; });
           return sendJson(response, idempotent ? 200 : 201, { discovery: record, session, idempotent });
         }
-        const requirementsStore = new RequirementsStore(dataDirectory, identity);
+        const requirementsStore = new RequirementsStore(dataDirectory, identity, { offlineVerifierConfig, protection });
         await recoverRequirements(project, identity, requirementsStore);
         const record = await store.read(), session = record.sessions.find(item => item.sessionId === discoveryRoute[2]);
         if (!session) throw new GuidedDiscoveryError('DISCOVERY_SESSION_NOT_FOUND');
@@ -983,8 +961,7 @@ export function createWorkspaceServer({ clients = new Set(), dataDirectory = def
         }
         if (discoveryRoute[3] === 'revise') {
           if (Object.keys(input).some(field => !['requirements', 'expectedRevision', 'expectedDigest', 'expectedDiscoveryRevision', 'expectedDiscoveryDigest'].includes(field))) throw new Error('REQUEST_AUTHORITY_FIELDS_REJECTED');
-          const requirements = new RequirementsStore(dataDirectory, identity);
-          const result = await requirements.reviseWithDiscovery({ sessionId: session.sessionId, requirements: input.requirements, expectedRevision: input.expectedRevision, expectedDigest: input.expectedDigest, expectedDiscoveryRevision: input.expectedDiscoveryRevision, expectedDiscoveryDigest: input.expectedDiscoveryDigest });
+          const result = await requirementsStore.reviseWithDiscovery({ sessionId: session.sessionId, requirements: input.requirements, expectedRevision: input.expectedRevision, expectedDigest: input.expectedDigest, expectedDiscoveryRevision: input.expectedDiscoveryRevision, expectedDiscoveryDigest: input.expectedDiscoveryDigest });
           return sendJson(response, 200, { requirements: result.registry, discovery: result.discovery, session: result.discovery.sessions.find(item => item.sessionId === session.sessionId), idempotent: result.idempotent, planApproval: 'NOT_APPROVED', executionAuthorization: 'NOT_GRANTED' });
         }
         if (discoveryRoute[3] === 'requirements') {
@@ -1024,7 +1001,7 @@ export function createWorkspaceServer({ clients = new Set(), dataDirectory = def
                 assumptions: [...new Set([...prior.assumptions, ...deferred])]
               }));
               return () => publish(revised);
-            });
+            }, true);
             if (!result) return sendJson(response, 403, { error: 'CORRECTION_REVIEW_REQUIRED' });
           } else {
             if (input.correctionDigest !== undefined) throw new Error('REQUEST_AUTHORITY_FIELDS_REJECTED');

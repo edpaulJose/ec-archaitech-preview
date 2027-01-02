@@ -435,7 +435,7 @@ test('agent proposal attribution can persist without modifying immutable evidenc
   assert.equal((await f.requirements.reviseWithDiscovery(input)).idempotent,true);
 });
 
-test('feedback correction retains confirmed predecessor, stable IDs and one proposed successor under retry', async t => {
+test('direct correction cannot use a feedback digest without a registered project and authoritative review', async t => {
   const { DeliveryFeedbackStore } = await import('../src/delivery-feedback-contracts.mjs');
   const f = await localConfirmationFixture(t);
   const { registry, discovery } = await f.requirements.confirmLocalWithDiscovery(f.confirm);
@@ -455,12 +455,7 @@ test('feedback correction retains confirmed predecessor, stable IDs and one prop
       sourceReferences: [...item.sourceReferences, 'feedback:' + requestId + ':' + feedback.feedbackDigest] })) };
   await assert.rejects(f.requirements.reviseWithDiscovery({ ...proposal, correctionDigest: '0'.repeat(64) }),
     /REQUIREMENTS_SESSION_INVALID/);
-  const first = await f.requirements.reviseWithDiscovery(proposal);
-  assert.equal((await f.requirements.reviseWithDiscovery(proposal)).idempotent, true);
-  assert.equal(first.registry.revision, registry.revision + 1);
-  assert.deepEqual(first.registry.requirements.map(r => r.requirementId), registry.requirements.map(r => r.requirementId));
-  assert(first.registry.requirements.every(r => r.status === 'proposed'));
-  const restored = await new GuidedProjectDiscoveryStore(f.data, f.identity).read();
-  assert.deepEqual(restored.sessions[0].supersededRequirements, registry);
-  assert.equal(restored.sessions[1].requirementsDigest, first.registry.integrityDigest);
+  await assert.rejects(f.requirements.reviseWithDiscovery(proposal), /PROJECT_STATE_STALE/);
+  assert.deepEqual(await f.requirements.read(), registry);
+  assert.deepEqual(await f.discovery.read(), record);
 });

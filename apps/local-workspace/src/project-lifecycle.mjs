@@ -172,6 +172,7 @@ export function recoveryAction(code) {
     TASK_CONTEXT_REQUIREMENTS_STALE: 'Compare the changed requirements with the confirmed revision.',
     TASK_CONTEXT_ARCHITECTURE_STALE: 'Review architecture alternatives against the latest source and requirements.',
     TASK_CONTEXT_PLANNING_STALE: 'Review the plan against current requirements and architecture. Revise affected tasks before requesting a new approval.',
+    TASK_CONTEXT_PLAN_SUBSTITUTION: 'Select the latest plan and check its approval. An earlier approval cannot authorize a replacement.',
     TASK_CONTEXT_PLAN_REQUIRED: 'Prepare a plan from confirmed requirements.',
     TASK_CONTEXT_APPROVAL_REQUIRED: 'Ask the owner to review the proposed plan.',
     ACCEPTANCE_BLOCKED: 'Qualified evidence and a separate owner decision are required for acceptance.'

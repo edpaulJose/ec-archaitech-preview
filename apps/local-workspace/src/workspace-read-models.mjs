@@ -1,3 +1,5 @@
+import { constants } from 'node:fs';
+import { checkInstallation } from './authorization/owner-bootstrap.mjs';
 import { inspectRepositoryUnderstanding } from './profile-composition.mjs';
 import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
@@ -377,7 +379,7 @@ export function projectTaskReview({ projectId, plan, task, approval, decision, e
     outstanding: ['Qualified immutable evidence', 'Protected snapshot and provenance', 'Explicit task-specific owner acceptance'], nextAction };
 }
 
-export async function readTaskReconciliation({ dataDirectory, project, selection, directory }) {
+export async function readTaskReconciliation({ dataDirectory, project, selection, directory, correctionSessionId }) {
   const identity = await createProjectIdentity(project);
   const plans = new EngineeringPlanStore(dataDirectory, identity);
   const registry = await plans.read();
@@ -405,7 +407,7 @@ export async function readTaskReconciliation({ dataDirectory, project, selection
   const { inspectTaskAttempts } = await import('./independent-verifier.mjs');
   const evidence = await inspectTaskAttempts({ directory, identity, plan, task, approval, operationId: selection.operationId });
   const review = projectTaskReview({ projectId: project.id, plan, task, approval, decision, evidence });
-  const requirements = await new RequirementsStore(dataDirectory, identity).read();
+  let requirements = await new RequirementsStore(dataDirectory, identity).read();
   review.objective = plan.objective;
   review.taskObjective = task.objective;
   review.acceptanceCriteria = task.acceptanceCriteria;
@@ -413,6 +415,14 @@ export async function readTaskReconciliation({ dataDirectory, project, selection
   const bound = planningBinding(plan);
   const discovery = await new GuidedProjectDiscoveryStore(dataDirectory, identity).read();
   const sourceSession = discovery.sessions.find(item => item.sessionId === bound?.sessionId);
+  // Edits to a pending successor must still qualify against the exact confirmed
+  // predecessor. Ordinary review reads always use the active registry.
+  if (correctionSessionId && sourceSession?.supersededBy === correctionSessionId &&
+      requirements.lastGovernedRevision?.sessionId === correctionSessionId &&
+      discovery.sessions.at(-1)?.sessionId === correctionSessionId &&
+      discovery.sessions.at(-1).status === 'REQUIREMENTS_REVIEW') {
+    requirements = sourceSession.supersededRequirements;
+  }
   review.discoveryObjective = sourceSession?.objective ?? null;
   const requirementsMatch = sourceSession?.status === 'CONFIRMED' &&
     sourceSession.requirementsDigest === requirements.integrityDigest && sourceSession.requirementsRevision === requirements.revision;
@@ -490,4 +500,29 @@ export async function readTaskReconciliation({ dataDirectory, project, selection
     reviewedDigest: item.evidence.find(ref => ref.kind === 'review')?.digest
   }));
   return review;
+}
+
+export async function readVerifierConfiguration(dataDirectory, offlineVerifierConfig) {
+  if (!offlineVerifierConfig) return null;
+  if (!path.isAbsolute(offlineVerifierConfig)) throw new Error('INVALID_CONFIGURATION');
+  const handle = await fs.open(offlineVerifierConfig, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+  let configuration;
+  try {
+    const stat = await handle.stat();
+    if (!stat.isFile() || stat.nlink !== 1 || stat.uid !== process.getuid() || (stat.mode & 0o077) || stat.size > 65536) throw new Error('INVALID_CONFIGURATION');
+    configuration = JSON.parse(await handle.readFile('utf8'));
+  } finally { await handle.close(); }
+  if (await fs.realpath(configuration.dataDirectory) !== await fs.realpath(dataDirectory)) throw new Error('DATA_ROOT_MISMATCH');
+  return configuration;
+}
+
+export async function readReviewProjects(dataDirectory, protection) {
+  const file = await fs.open(path.join(dataDirectory, 'projects.json'), constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+  try {
+    if (!(await file.stat()).isFile()) throw Error('PROJECT_REGISTRY_INVALID');
+    const record = JSON.parse(await file.readFile('utf8'));
+    if (record.schema !== 'EC-AIRCHITECT-PROJECT-REGISTRY-V1' || !Array.isArray(record.projects)) throw Error('PROJECT_REGISTRY_INVALID');
+    await checkInstallation(dataDirectory, record.projects, protection);
+    return record.projects;
+  } finally { await file.close(); }
 }
