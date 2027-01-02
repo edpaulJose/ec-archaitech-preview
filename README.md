@@ -6,6 +6,8 @@ EC ArchAItect is an open-source Developer Preview for planning software changes 
 
 **Tested environment** — macOS on Apple silicon, Node.js 26.13.0, npm and Git. Use a trusted JavaScript or TypeScript project with at least one commit. Install Codex CLI separately for the walkthrough. Other operating systems are unqualified.
 
+This branch builds **0.1.1-preview.2**. For the published [Preview 1 release](https://github.com/edpaulJose/ec-archaitech-preview/releases/tag/v0.1.0-preview.1), use its own checksum and filename `ec-archaitech-local-0.1.0.tgz`. Do not rename an older download.
+
 ## Running EC ArchAItect locally
 
 Already have a tarball? Go to [installation](#standalone-local-installation). To build it from a complete source tree, use macOS on Apple silicon, Git, Node.js 26.13.0 with npm, and pnpm 12.16.1. From the repository root run:
@@ -16,17 +18,17 @@ pnpm run typecheck
 pnpm run build
 output="$(mktemp -d)/preview"
 node scripts/pack-local-distribution.mjs --output "$output"
-npm install --global "$output/ec-archaitech-local-0.1.0.tgz"
+npm install --global "$output/ec-archaitech-local-0.1.1-preview.2.tgz"
 ```
 
 After this source install, skip the tarball installation below. Change to your own project directory and run `ec-archaitech connect`.
 
 ## Standalone local installation
 
-Use Node **26.13.0**, Git, and the local `ec-archaitech-local-0.1.0.tgz` artifact. This is a local npm-compatible distribution; it is not published on npm. No source clone, pnpm, monorepo build or GitHub OAuth is required on the consuming machine.
+Use Node **26.13.0**, Git, and the local `ec-archaitech-local-0.1.1-preview.2.tgz` artifact. This is a local npm-compatible distribution; it is not published on npm. No source clone, pnpm, monorepo build or GitHub OAuth is required on the consuming machine.
 
 ```sh
-npm install --global /absolute/path/ec-archaitech-local-0.1.0.tgz
+npm install --global /absolute/path/ec-archaitech-local-0.1.1-preview.2.tgz
 # From a trusted JS or TS Git working tree with at least one commit
 ec-archaitech connect
 ```
@@ -76,6 +78,10 @@ Read-only clients discover ten tools. Explicit consent to `--allow-discovery` an
 Codex CLI has retrieved project context and guidance. Claude Code 2.1.100 has connected and listed tools across permission changes. Cursor configuration has passed direct protocol checks. Actual Claude and Cursor tool invocation remains unqualified. The standalone build is qualified on macOS arm64 with Node 26.13.0.
 
 ### Review work and request changes
+
+If the source changes, refresh repository understanding once. Compare earlier feedback against the current version and record a separate reassessment before preparing a follow-up. This preserves the original report. If planning is stale, inspect the affected requirements, architecture and plan before requesting task context again. A repository refresh cannot renew approvals.
+
+Stop the server and close connected clients before an upgrade. Back up the data directory and client settings. Install over the same prefix, then reload the client. Use older versions for read-only inspection only. Preview 1 does not display newer manual reports in task review. Reinstall the matching newer package to see them again.
 
 After an approved plan has tasks, ask your assistant to call `task_reconciliation` with the task ID, or run `ec-archaitech tasks reconcile --task TASK_ID` with the local server running. Workhub shows the same review under **Tasks → Review external work**. Check which source version the results cover. Missing results mean the check was not observed.
 

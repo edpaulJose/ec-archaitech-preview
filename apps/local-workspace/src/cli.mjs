@@ -11,6 +11,7 @@ import { execFile } from 'node:child_process';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { workspaceEndpoint, serveMcp } from './codex-mcp-server.mjs';
+import { recoveryAction } from './project-lifecycle.mjs';
 import { defaultDataDirectory } from './registry.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -72,7 +73,7 @@ async function jsonRequest(origin, route, body, requireWorkspace = false) {
   for await (const chunk of response.body) { bytes += chunk.length; if (bytes > 1024 * 1024) failure('Backend response exceeds the supported limit.'); chunks.push(Buffer.from(chunk)); }
   let result;
   try { result = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { failure('Backend returned an invalid response. Verify the loopback service.'); }
-  if (!response.ok) failure(`Backend rejected request (${response.status}, ${/^[A-Z0-9_]+$/.test(result.code ?? '') ? result.code : 'REQUEST_REJECTED'}). Review project identity, policy, and existing registration.`);
+  if (!response.ok) failure(`Backend rejected request (${response.status}, ${/^[A-Z0-9_]+$/.test(result.code ?? '') ? result.code : 'REQUEST_REJECTED'}). ${recoveryAction(result.code) ?? 'Review project identity, policy, and existing registration.'}`);
   return result;
 }
 async function occupied(url) {

@@ -269,3 +269,18 @@ test('historical attempts remain separate from source validity, private material
   assert.equal(review.trustedProofEligible, false);
   assert.match(review.nextAction, /unexpected/);
 });
+
+test('a historical link cannot replace a fresh project review when preparing a correction', async () => {
+  const { requireCurrentFeedback } = await import('../src/delivery-feedback-contracts.mjs');
+  const source = { requestId: 'feedback', feedbackDigest: 'a'.repeat(64), reviewDigest: 'b'.repeat(64),
+    requirementId: 'R1', taskId: 'task', planId: 'plan', planRevision: 1, planDigest: 'c'.repeat(64) };
+  const entry = { ...source, current: true, reviewedDigest: source.reviewDigest };
+  const review = { ...source, decision: 'APPROVED', profileDigest: 'd'.repeat(64), feedbackEligible: true,
+    requirementIds: ['R1'], feedback: [entry] };
+  assert.equal(requireCurrentFeedback(review, source), entry);
+  for (const substitution of [{ planRevision: 2 }, { taskId: 'other' }, { decision: 'SUPERSEDED' },
+    { profileDigest: null }, { requirementIds: [] }, { feedback: [{ ...entry, current: false }] },
+    { feedback: [{ ...entry, replacedBy: 'other' }] }]) {
+    assert.throws(() => requireCurrentFeedback({ ...review, ...substitution }, source), /FEEDBACK_REVIEW_STALE/);
+  }
+});

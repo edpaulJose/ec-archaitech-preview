@@ -156,3 +156,22 @@ test('improvement discovery persists project-specific feedback provenance and re
   assert.deepEqual(reopened.sessions[0].correction, started.session.correction);
   assert.equal(reopened.sessions[0].status, 'REQUIREMENTS_REVIEW');
 });
+
+test('clarification covers equivalent event language without treating unrelated reports as alerts', () => {
+  const dimensions = text => buildAdaptiveDiscoveryQuestions(text).map(q => q.dimension);
+  const targets = ['Show notifications for order status changes', 'Show an in-app inbox for order status changes',
+    'Display alerts for inventory arriving at warehouses', 'Notify subscribers about each new invoice'];
+  for (const text of targets) assert.deepEqual(dimensions(text), dimensions(targets[0]));
+  assert(!dimensions('Notify the buyer in-app when an order ships').includes('notification-behavior'));
+  assert(!dimensions('Export a monthly report of settled invoices').includes('notification-behavior'));
+  assert(dimensions('Reject invalid input on the transfer form').includes('input-validation'));
+});
+
+test('correction criteria preserve prior criteria without leaking provenance or repeating evidence', async () => {
+  const { correctionCriteria } = await import('../src/guided-project-discovery.mjs');
+  const changed = correctionCriteria({ text: 'Show an alert.', acceptanceCriteria: ['One per event.'] },
+    { objective: 'Show the unread count.\nObserved: incorrect count\nFollow up on feedback private-id',
+      questions: [{ resolution: 'answered', response: 'One per event' }, { resolution: 'deferred', response: 'Q' }] });
+  assert.deepEqual(changed.acceptanceCriteria, ['One per event.', 'Show the unread count.']);
+  assert.equal(changed.text, 'Show an alert.\nShow the unread count.');
+});

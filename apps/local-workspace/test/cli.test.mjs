@@ -325,3 +325,10 @@ test('explicit commands withhold project metadata until the backend matches the 
     cwd: f.repo, env: { ...f.env, AIDF_DATA_DIR: path.join(f.root, 'other-data') }
   }), error => JSON.parse(error.stdout).backend === 'INCOMPATIBLE_OR_UNVERIFIED');
 });
+
+test('a stale plan points to plan recovery, not registration or unconditional refresh', async () => {
+  const { recoveryAction } = await import('../src/project-lifecycle.mjs');
+  const advice = recoveryAction('TASK_CONTEXT_PLANNING_STALE');
+  assert.match(advice, /plan.*requirements.*architecture/);
+  assert.doesNotMatch(advice, /registration|refresh|init/);
+});

@@ -53,11 +53,17 @@ export function validateFeedback(record, projectIdentity) {
   return record;
 }
 
-async function atomicWrite(file, value) {
+async function atomicWrite(file, value, recheck) {
   await fs.mkdir(path.dirname(file), { recursive: true, mode: 0o700 });
   const temp = `${file}.tmp-${process.pid}-${crypto.randomUUID()}`; const handle = await fs.open(temp, 'wx', 0o600);
-  try { await handle.writeFile(`${JSON.stringify(value, null, 2)}\n`, 'utf8'); await handle.sync(); } finally { await handle.close(); }
-  await fs.rename(temp, file); const directory = await fs.open(path.dirname(file), 'r'); try { await directory.sync(); } catch {} finally { await directory.close(); }
+  try {
+    try { await handle.writeFile(JSON.stringify(value) + '\n', 'utf8'); await handle.sync(); }
+    finally { await handle.close(); }
+    if (recheck) await recheck();
+    await fs.rename(temp, file);
+    const directory = await fs.open(path.dirname(file), 'r');
+    try { await directory.sync(); } finally { await directory.close(); }
+  } finally { await fs.rm(temp, { force: true }); }
 }
 
 function validateTestInput(input) {
@@ -91,6 +97,18 @@ export function correctionSource(history, requestId) {
     throw new DeliveryContractError('FEEDBACK_BINDING_INVALID');
   return { requestId, feedbackDigest: entry.feedbackDigest, requirementId, taskId,
     planId: parts[0], planRevision: Number(parts[1]), planDigest: plan.digest, reviewDigest: ref('review').digest };
+}
+
+// Reassessment is another attributable feedback event. Its parent is immutable.
+export function requireCurrentFeedback(review, source) {
+  const entry = review.feedback.find(item => item.requestId === source.requestId);
+  if (!review.feedbackEligible || !review.profileDigest || review.decision !== 'APPROVED' ||
+      !entry?.current || entry.feedbackDigest !== source.feedbackDigest ||
+      entry.reviewedDigest !== source.reviewDigest || entry.requirementId !== source.requirementId ||
+      !review.requirementIds.includes(source.requirementId) || entry.replacedBy ||
+      ['taskId', 'planId', 'planRevision', 'planDigest'].some(key => review[key] !== source[key]))
+    throw new DeliveryContractError('FEEDBACK_REVIEW_STALE');
+  return entry;
 }
 
 export class DeliveryFeedbackStore {
@@ -144,10 +162,18 @@ export class DeliveryFeedbackStore {
           throw new DeliveryContractError('DELIVERY_STORE_INTEGRITY_INVALID');
         revisions.set(item.deliveryId, item.deliveryRevision);
       }
+      const parents = new Map(), superseded = new Set();
       const keys = new Set();
       for (const item of parsed.feedback) {
         validateFeedback(item, this.projectIdentity);
         if (keys.has(item.feedbackId)) throw new DeliveryContractError('DELIVERY_STORE_INTEGRITY_INVALID');
+        for (const ref of item.evidence.filter(ref => ref.kind === 'reassesses')) {
+          const parent = parents.get(ref.reference);
+          if (!parent || parent.deliveryId !== item.deliveryId || parent.feedbackDigest !== ref.digest || superseded.has(ref.reference))
+            throw new DeliveryContractError('DELIVERY_STORE_INTEGRITY_INVALID');
+          superseded.add(ref.reference);
+        }
+        parents.set(item.feedbackId, item);
         keys.add(item.feedbackId);
       }
       for (const item of parsed.userTests ?? []) {
@@ -180,7 +206,7 @@ export class DeliveryFeedbackStore {
       strictKeys(input, ['requestId', 'profileDigest', 'reviewDigest', 'outcome', 'observedBehavior'], 'FEEDBACK_FIELDS_INVALID');
       validateTestInput(input);
     } else {
-      strictKeys(input, ['requestId', 'profileDigest', 'reviewDigest', 'requirementId', 'observedBehavior', 'expectedBehavior', 'classification'], 'FEEDBACK_FIELDS_INVALID');
+      strictKeys(input, ['requestId', 'profileDigest', 'reviewDigest', 'requirementId', 'observedBehavior', 'expectedBehavior', 'classification', 'reassesses'], 'FEEDBACK_FIELDS_INVALID');
       if (!/^[a-f0-9]{64}$/.test(input.profileDigest) || !/^[a-f0-9-]{36}$/.test(input.requestId) || !/^[a-f0-9]{64}$/.test(input.reviewDigest) ||
         ![input.observedBehavior, input.expectedBehavior].every(text => typeof text === 'string' && text.trim() && text.length <= 1200))
       throw new DeliveryContractError('FEEDBACK_INPUT_INVALID');
@@ -206,8 +232,27 @@ export class DeliveryFeedbackStore {
           throw new DeliveryContractError('FEEDBACK_REPLAY_CONFLICT');
         return { record: prior, idempotent: true };
       }
+      const recheck = async () => {
+        const fresh = await readReview();
+        if (!fresh.feedbackEligible || fresh.decision !== 'APPROVED' ||
+            fresh.projectId !== this.projectIdentity.projectId || fresh.profileDigest !== input.profileDigest ||
+            fresh.reviewDigest !== input.reviewDigest ||
+            deliveryId !== digest([fresh.projectId, fresh.planId, fresh.planRevision, fresh.planDigest, fresh.taskId]))
+          throw new DeliveryContractError('FEEDBACK_REVIEW_STALE');
+      };
       if (review.profileDigest !== input.profileDigest || review.reviewDigest !== input.reviewDigest || review.decision !== 'APPROVED' || review.feedbackEligible !== true)
         throw new DeliveryContractError('FEEDBACK_REVIEW_STALE');
+      let parent;
+      if (Object.hasOwn(input, 'reassesses')) {
+        parent = current.feedback.find(item => item.feedbackId === input.reassesses);
+        const priorReview = review.feedback?.find(item => item.requestId === input.reassesses);
+        if (!parent || parent.deliveryId !== deliveryId || priorReview?.current !== false ||
+            priorReview.feedbackDigest !== parent.feedbackDigest ||
+            priorReview.requirementId !== input.requirementId || priorReview.followUps.length ||
+            current.feedback.some(item => item.evidence.some(ref =>
+              ref.kind === 'reassesses' && ref.reference === parent.feedbackId)))
+          throw new DeliveryContractError('FEEDBACK_REPLAY_CONFLICT');
+      }
       if (userTest) {
         const record = { ...input, ...this.projectIdentity, deliveryId, requestDigest, actorReference,
           observedAt: now(), assurance: 'USER_REPORTED', planId: review.planId, planRevision: review.planRevision,
@@ -216,13 +261,14 @@ export class DeliveryFeedbackStore {
         validateTest(record, this.projectIdentity);
         const next = { ...current, revision: current.revision + 1, userTests: [...tests, record], updatedAt: now() };
         next.integrityDigest = recordDigest(next);
-        await atomicWrite(this.#file(), next);
+        await atomicWrite(this.#file(), next, recheck);
         return { record, idempotent: false };
       }
       const record = { schema: FEEDBACK_SCHEMA, ...this.projectIdentity, feedbackId: input.requestId, deliveryId,
         classification: input.classification ?? 'DEFECT', actorReference, observedBehavior: input.observedBehavior,
         expectedBehavior: input.expectedBehavior, observedAt: now(), proposedPlanRevision: null,
         evidence: evidence([
+          ...(parent ? [{ kind: 'reassesses', reference: parent.feedbackId, digest: parent.feedbackDigest }] : []),
           { kind: 'request', reference: input.requestId, digest: requestDigest },
           { kind: 'repository-profile', reference: review.projectId, digest: input.profileDigest },
           { kind: 'requirement', reference: input.requirementId },
@@ -235,7 +281,7 @@ export class DeliveryFeedbackStore {
       validateFeedback(record, this.projectIdentity);
       const next = { ...current, revision: current.revision + 1, feedback: [...current.feedback, record], updatedAt: now() };
       next.integrityDigest = recordDigest(next);
-      await atomicWrite(this.#file(), next);
+      await atomicWrite(this.#file(), next, recheck);
       return { record, idempotent: false };
     } finally { await release(); }
   }

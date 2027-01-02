@@ -11,7 +11,7 @@ pnpm --filter @ec/aidf-core run test
 pnpm --filter @ec/aidf-config run test
 node --test --test-concurrency=1 apps/local-workspace/test/*.test.mjs
 node --test --test-concurrency=1 apps/local-workspace/test/authorization/*.test.mjs
-EC_DISTRIBUTION_ARTIFACT="$output/ec-archaitech-local-0.1.0.tgz" pnpm run test:distribution
+EC_DISTRIBUTION_ARTIFACT="$output/ec-archaitech-local-0.1.1-preview.2.tgz" pnpm run test:distribution
 git diff --check
 ```
 

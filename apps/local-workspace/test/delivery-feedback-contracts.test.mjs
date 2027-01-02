@@ -124,3 +124,32 @@ test('manual observations survive restart without authority and reject stale or 
   assert.deepEqual(state.userTests, [saved.record]);
   assert.deepEqual(state.deliveries, []);
 });
+
+test('reassessment is exclusive, recoverable and rechecked before durable publication', async t => {
+  const f = await fixture(t);
+  const store = new DeliveryFeedbackStore(f.dataDirectory, f.identity);
+  const original = { profileDigest: 'c'.repeat(64), reviewDigest: 'b'.repeat(64), requirementId: 'r1',
+    requestId: '180e1b10-c5cb-4f04-8d5c-e682f6052500', observedBehavior: 'Duplicate alerts', expectedBehavior: 'One alert per event' };
+  const review = { ...original, projectId: f.project.id, planId: 'orders', planRevision: 2,
+    planDigest: 'a'.repeat(64), taskId: 'events', requirementIds: ['r1'], attempts: [], decision: 'APPROVED', feedbackEligible: true };
+  const write = (input, load = async () => review) => store.recordReviewFeedback(input, 'local', load);
+  const first = await write(original);
+  const next = { ...original, requestId: original.requestId.replace(/0$/, '1'), reassesses: original.requestId,
+    observedBehavior: 'Still happens after a retry', profileDigest: 'd'.repeat(64) };
+  review.profileDigest = next.profileDigest;
+  review.feedback = [{ requestId: original.requestId, current: false, followUps: [], requirementId: 'r1',
+    feedbackDigest: first.record.feedbackDigest }];
+  let reads = 0;
+  await assert.rejects(write(next, async () => ++reads === 1 ? review : { ...review, profileDigest: null }), /FEEDBACK_REVIEW_STALE/);
+  assert.equal((await store.read()).feedback.length, 1);
+  await assert.rejects(write(next, async () => { if (++reads === 4) throw Error('interrupted'); return review; }), /interrupted/);
+  assert.equal((await store.read()).feedback.length, 1);
+  const results = await Promise.all([write(next), write(next)]);
+  assert.deepEqual(results.map(r => r.idempotent).sort(), [false, true]);
+  await assert.rejects(write({ ...next, requestId: next.requestId.replace(/1$/, '2') }), /FEEDBACK_REPLAY_CONFLICT/);
+  await assert.rejects(write({ ...next, expectedBehavior: 'Conflicting request' }), /FEEDBACK_REPLAY_CONFLICT/);
+  const saved = await new DeliveryFeedbackStore(f.dataDirectory, f.identity).read();
+  assert.equal(saved.feedback.length, 2);
+  assert.deepEqual(saved.feedback[0], first.record);
+  assert.equal(saved.feedback[1].evidence.find(item => item.kind === 'reassesses').digest, first.record.feedbackDigest);
+});

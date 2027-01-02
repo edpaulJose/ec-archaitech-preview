@@ -459,3 +459,15 @@ test('protected installation migration preserves legacy identity and rejects dow
     assert.throws(() => createWorkspaceServer({ dataDirectory, protectedInstallation: value }), /PROTECTED_INSTALLATION_CONFLICT/);
   }
 });
+
+test('reassessment cannot be posted for a missing project or from another origin', async t => {
+  const f = await fixture(t);
+  const registration = await f.request('/api/projects', { method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ name: 'Separate project', repositoryPath: f.repository }) });
+  assert.equal(registration.status, 201);
+  const path = '/api/projects/' + crypto.randomUUID() + '/task-reconciliation/feedback?taskId=edit';
+  const submit = origin => f.request(path, { method: 'POST', headers: { origin, 'content-type': 'application/json' },
+    body: JSON.stringify({ reassesses: crypto.randomUUID() }) });
+  assert.equal((await submit('https://other.invalid')).status, 403);
+  assert.equal((await submit('http://127.0.0.1:' + f.server.address().port)).status, 404);
+});

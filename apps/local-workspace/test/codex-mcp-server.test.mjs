@@ -288,7 +288,16 @@ test('interactive planning uses confirmed evidence, exact human approval and dep
   await fs.writeFile(path.join(repo, 'app.js'), 'export const notifications = ["changed"];\n');
   await call('schedule_plan', { planId, planRevision: 2, planDigest: revised.plan.planDigest, expectedRegistryRevision: 2 }, true);
   await call('task_context', {}, true); assert.equal((await call('execution_readiness')).reasonCodes[0], 'TASK_CONTEXT_REPOSITORY_STALE');
-  assert.deepEqual(await call('task_reconciliation', exact), review);
+  // All historical facts must be identical. Only live eligibility and recovery advice change.
+  const staleReview = await call('task_reconciliation', exact);
+  assert.equal(review.feedbackEligible, true);
+  assert.match(review.profileDigest, /^[a-f0-9]{64}$/);
+  assert.equal(review.nextAction, review.deliveryReview.nextAction);
+  assert.deepEqual(staleReview, { ...review, feedbackEligible: false, profileDigest: null,
+    nextAction: 'Run ec-archaitech projects refresh, then reopen the review.',
+    deliveryReview: { ...review.deliveryReview, nextAction: 'Run ec-archaitech projects refresh, then reopen the review.',
+      reasons: ['Run ec-archaitech projects refresh, then reopen the review.',
+        'Review the current approved plan and its requirements.', ...review.deliveryReview.reasons] } });
   const stale = await call('planning_state', { sessionId }); assert.equal(stale.plans.status, 'STALE'); assert.equal(stale.schedule.status, 'NOT_STARTED');
 });
 

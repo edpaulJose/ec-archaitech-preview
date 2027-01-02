@@ -658,7 +658,7 @@ function guidedDiscoveryPanel(project, workspace) {
   const scanStale = session && session.scanIdentity?.scanAt !== project.lastScanAt;
   const stage = session?.status === 'CONFIRMED' ? 'Requirements confirmed' : session?.status === 'REQUIREMENTS_REVIEW' && session.requirementIds?.length ? 'Requirements review' : session?.status === 'REQUIREMENTS_REVIEW' ? 'Ready to formulate requirements' : session ? 'Clarifying questions' : 'Describe the outcome';
   const header = el('div', 'guided-discovery-head'); header.append(el('div', 'eyebrow', 'PROJECT UNDERSTANDING'), statusPill(scanStale ? 'STALE_SCAN' : stage.replaceAll(' ', '_'))); content.append(header);
-  if (!session || session.status === 'CONFIRMED') {
+  if (!session || session.status === 'CONFIRMED' || state.correction?.projectId === project.id) {
     const label = el('label', 'filter-field', session ? 'Describe the next objective' : 'What would you like to accomplish?');
     const objective = document.createElement('textarea'); objective.rows = 3; objective.value = state.objectiveDraft; objective.setAttribute('aria-label', 'Project objective'); objective.placeholder = 'Describe the outcome in your own words…'; objective.addEventListener('input', () => { state.objectiveDraft = objective.value; }); label.append(objective); content.append(label);
     const intentLabel = el('label', 'filter-field', 'Project intent'); const intent = document.createElement('select'); intent.setAttribute('aria-label', 'Project intent');
@@ -1060,7 +1060,7 @@ function externalReview(projectId, plan, task) {
       if (review.correctionOf) body.append(reviewDetails('Original change request',
         el('p', '', review.correctionOf.taskId + ' · ' + review.correctionOf.requestId)));
       for (const item of review.userTests) {
-        const linked = item.reviewedDigest === review.reviewDigest && item.profileDigest === feedbackProfileDigest;
+        const linked = item.current;
         body.append(reviewDetails('User report · ' + item.outcome.toLowerCase() + (linked ? '' : ' · earlier review'),
           el('p', '', item.observation), el('p', 'small-text', new Date(item.recordedAt).toLocaleString())));
       }
@@ -1070,17 +1070,28 @@ function externalReview(projectId, plan, task) {
       for (const decision of review.architecture) details.append(el('p', '', decision.decisionId + ' · revision ' + decision.revision + ' · ' + decision.recordedStatus));
       for (const entry of review.feedback) {
         const date = new Date(entry.recordedAt);
-        body.append(el('strong', '', 'Changes requested · ' + date.toLocaleString()),
+        body.append(el('strong', '', (entry.reassesses ? 'Reassessed · ' : 'Changes requested · ') + date.toLocaleString()),
           el('p', '', 'Observed · ' + entry.observed), el('p', '', 'Requested · ' + entry.requested),
-          reviewDetails('Feedback references', el('p', '', entry.requirementId + ' · ' + entry.requestId)),
+          reviewDetails('Feedback references', el('p', '', entry.requirementId + ' · ' + entry.requestId + (entry.reassesses ? ' · Earlier request ' + entry.reassesses : ''))),
           ...entry.followUps.map(link => el('p', 'small-text', 'Follow-up · ' + link.status.replaceAll('_', ' ').toLowerCase() +
             (link.requirementsRevision ? ' · requirements revision ' + link.requirementsRevision : '') +
             link.plans.map(plan => ' · plan revision ' + plan.planRevision).join(''))),
-          ...(entry.followUps.length || !review.feedbackEligible ? [] : [followUpButton(review, entry)]));
+          ...entry.changes.map(message => el('p', 'small-text', message)));
+        if (entry.replacedBy) body.append(el('p', 'muted', 'Earlier request · reassessed separately.'));
+        else if (review.feedbackEligible && !entry.followUps.some(link => link.requirementsRevision)) {
+          if (!entry.current) {
+            body.append(reviewDetails('Reassess against current source',
+              reviewFeedbackForm(review, projectId, query, feedbackProfileDigest, entry)));
+          } else if (!entry.followUps.length) body.append(followUpButton(review, entry));
+          else body.append(button('Resume follow-up', 'button small', () => { state.view = 'overview'; renderProject(); }));
+        }
       }
       body.append(el('p', 'muted', 'Acceptance blocked · ' + review.outstanding.join(', ')));
       if (!review.feedbackEligible || !feedbackProfileDigest) {
-        body.append(el('p', '', 'Reopen the current approved plan with fresh repository understanding to request changes.'));
+        body.append(el('p', '', review.nextAction));
+        if (!feedbackProfileDigest && state.workspace?.canRefresh) {
+          body.append(button('Refresh repository understanding', 'button small', () => runScan(projectId)));
+        }
         return;
       }
       body.append(reviewDetails('Record a manual test', userTestForm(review, projectId, query, feedbackProfileDigest)),
@@ -1551,21 +1562,25 @@ document.querySelector('#add-project').addEventListener('click', renderRegistrat
 try { state.provider = await api('/api/assistant/status'); await refresh(); }
 catch (error) { main.replaceChildren(topbar(), el('div', 'notice error-notice', `Workspace could not load: ${error.message}`)); }
 
-function reviewFeedbackForm(review, projectId, query, feedbackProfileDigest) {
+function reviewFeedbackForm(review, projectId, query, feedbackProfileDigest, earlier) {
   const form = el('form', 'feedback-form detail-break');
-  form.append(el('strong', '', 'Request a correction'));
+  form.append(el('strong', '', earlier ? 'Check the issue again on the current version. Describe what you see now.' : 'Request a correction'));
   const requirement = el('select'), observed = el('textarea'), expected = el('textarea');
   for (const [index, id] of review.requirementIds.entries()) {
-    requirement.append(new Option(id.length > 24 ? 'Requirement ' + (index + 1) : id, id));
+    if (!earlier || earlier.requirementId === id)
+      requirement.append(new Option('Requirement ' + (index + 1), id));
   }
   const classification = el('select');
   for (const [name, value] of [['Defect', 'DEFECT'], ['Clarification', 'CLARIFICATION'], ['Scope change', 'SCOPE_CHANGE']])
     classification.append(new Option(name, value));
+  if (earlier) {
+    expected.value = earlier.requested;
+    classification.value = earlier.classification;
+  }
   const reference = el('p', 'small-text muted');
   function showSelection() {
     const selected = review.requirements.find(item => item.requirementId === requirement.value);
-    reference.textContent = requirement.value.length > 24
-      ? [requirement.value, selected?.text].filter(Boolean).join(' · ') : '';
+    reference.textContent = selected?.text ?? '';
     reference.hidden = !reference.textContent;
   }
   requirement.addEventListener('change', showSelection);
@@ -1578,7 +1593,8 @@ function reviewFeedbackForm(review, projectId, query, feedbackProfileDigest) {
     wrapper.append(field); form.append(wrapper);
     if (field === requirement) form.append(reference);
   }
-  const submit = el('button', 'button primary', 'Request changes');
+  const label = earlier ? 'Record reassessment' : 'Request changes';
+  const submit = el('button', 'button primary', label);
   submit.type = 'submit';
   const status = el('p', 'small-text', 'Feedback records a request for changes. Acceptance requires qualified evidence.');
   status.setAttribute('role', 'status');
@@ -1595,16 +1611,21 @@ function reviewFeedbackForm(review, projectId, query, feedbackProfileDigest) {
     status.textContent = 'Saving your correction…';
     try {
       await api('/api/projects/' + projectId + '/task-reconciliation/feedback?' + query, { method: 'POST',
-        body: JSON.stringify({ requestId, profileDigest: feedbackProfileDigest, reviewDigest: review.reviewDigest, requirementId: requirement.value, classification: classification.value,
+        body: JSON.stringify({ requestId, ...(earlier ? { reassesses: earlier.requestId } : {}), profileDigest: feedbackProfileDigest, reviewDigest: review.reviewDigest, requirementId: requirement.value, classification: classification.value,
           observedBehavior: observed.value, expectedBehavior: expected.value }) });
-      form.replaceChildren(el('p', '', 'Correction requested.'), followUpButton(review, {
+      form.replaceChildren(el('p', '', earlier ? 'Reassessment saved.' : 'Correction requested.'), followUpButton(review, {
         requestId, requirementId: requirement.value, observed: observed.value, requested: expected.value
       }));
     } catch (error) {
       status.textContent = error.message === 'FEEDBACK_REVIEW_STALE'
         ? 'This review changed. Reopen it before submitting feedback.' : error.message;
+      if (error.message === 'FEEDBACK_REVIEW_STALE') offerReviewRefresh(status, projectId, query, updated => {
+        feedbackProfileDigest = updated.profileDigest;
+        review = updated;
+        requestId = crypto.randomUUID();
+      });
       for (const field of fields) field.disabled = false;
-      submit.textContent = 'Request changes';
+      submit.textContent = label;
       submit.disabled = false;
     }
   });
@@ -1614,14 +1635,28 @@ function reviewFeedbackForm(review, projectId, query, feedbackProfileDigest) {
 function followUpButton(review, entry) {
   return button('Prepare follow-up objective', 'button small', () => {
     if (state.selectedId !== review.projectId) return;
-    state.correction = { projectId: review.projectId, requestId: entry.requestId, taskId: review.taskId };
+    state.correction = { projectId: review.projectId, requestId: entry.requestId, taskId: review.taskId, requirementId: entry.requirementId };
     state.discoveryIntent = 'improve';
-    state.objectiveDraft = entry.requested + '\nObserved: ' + entry.observed + '\nFollow up on feedback ' + entry.requestId + ' for requirement ' + entry.requirementId +
-      ' and task ' + review.taskId + ' at plan ' + review.planId + ' revision ' + review.planRevision +
-      '.';
+    state.objectiveDraft = entry.requested;
     state.view = 'overview'; renderProject();
     document.getElementById('guided-discovery-panel')?.scrollIntoView();
   });
+}
+
+function offerReviewRefresh(status, projectId, query, onReview) {
+  status.append(button('Recheck current source', 'button small', async () => {
+    try {
+      await api('/api/projects/' + projectId + '/understanding', { method: 'POST', body: '{}' });
+      const { reconciliation } = await api('/api/projects/' + projectId + '/task-reconciliation?' + query);
+      if (state.selectedId !== projectId || !status.isConnected) return;
+      if (!reconciliation.feedbackEligible) { status.textContent = reconciliation.nextAction; return; }
+      status.textContent = 'Your draft is preserved. Check it against the refreshed source before saving.';
+      status.append(button('Use this review for my draft', 'button small', () => {
+        onReview(reconciliation);
+        status.textContent = 'Current review selected. Confirm your observations before saving.';
+      }));
+    } catch (error) { status.textContent = error.message; }
+  }));
 }
 
 function userTestForm(review, projectId, query, profileDigest) {
@@ -1655,6 +1690,11 @@ function userTestForm(review, projectId, query, profileDigest) {
     } catch (error) {
       status.textContent = error.message === 'FEEDBACK_REVIEW_STALE'
         ? 'The source or review changed. Reopen the review before saving.' : error.message;
+      if (error.message === 'FEEDBACK_REVIEW_STALE') offerReviewRefresh(status, projectId, query, updated => {
+        review = updated;
+        profileDigest = updated.profileDigest;
+        requestId = crypto.randomUUID();
+      });
       submit.disabled = outcome.disabled = observed.disabled = false;
     }
   });

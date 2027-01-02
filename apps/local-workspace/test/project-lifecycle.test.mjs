@@ -89,3 +89,15 @@ test('task check summaries distinguish missing, inconclusive, stale and failed o
     assert.equal(state.acceptance, 'BLOCKED');
   }
 });
+
+test('recovery actions identify the distinct blocked stage and preserve owner decisions', async () => {
+  const { recoveryAction } = await import('../src/project-lifecycle.mjs');
+  const codes = ['PROJECT_NOT_FOUND', 'TASK_CONTEXT_REPOSITORY_STALE', 'TASK_CONTEXT_DISCOVERY_STALE',
+    'TASK_CONTEXT_REQUIREMENTS_STALE', 'TASK_CONTEXT_ARCHITECTURE_STALE', 'TASK_CONTEXT_PLANNING_STALE',
+    'TASK_CONTEXT_APPROVAL_REQUIRED', 'ACCEPTANCE_BLOCKED'];
+  const actions = codes.map(recoveryAction);
+  assert(actions.every(Boolean));
+  assert.equal(new Set(actions).size, codes.length);
+  assert.match(actions[6], /owner/);
+  assert.match(actions[7], /evidence/);
+});
