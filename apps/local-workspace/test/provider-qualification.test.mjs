@@ -22,3 +22,13 @@ test('provider qualification fails closed for unavailable, expired and tampered 
   const expired = await store.qualify({ providerId: 'fixture', health: 'healthy', authentication: 'authenticated', expiresAt: '2000-01-01T00:00:00.000Z' }, { expectedRevision: 1 }); assert.equal(expired.status, 'expired');
   const file = path.join(root, 'provider-qualifications', `${identity.projectId}.json`); const persisted = JSON.parse(await fs.readFile(file, 'utf8')); persisted.records[0].status = 'qualified'; await fs.writeFile(file, JSON.stringify(persisted)); await assert.rejects(() => store.read(), /PROVIDER_QUALIFICATION_INTEGRITY_INVALID/);
 });
+
+test('malformed provider expiry cannot be interpreted as perpetual qualification', async t => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'ec-provider-qualification-expiry-'));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const identity = await createProjectIdentity({ id: 'test-project', repositoryPath: root });
+  const store = new ProviderQualificationStore(root, identity);
+  await assert.rejects(store.qualify({ providerId: 'fixture', health: 'healthy',
+    authentication: 'authenticated', expiresAt: 'invalid' }), /EXPIRY_INVALID/);
+  assert.equal((await store.read()).revision, 0);
+});

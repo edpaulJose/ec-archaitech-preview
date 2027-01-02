@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { authorizationDigest } from './authorization-repository.mjs';
-import { parseGrantIntent, GRANT_INTENT_SCHEMA } from './grant-intent.mjs';
+import { parseBoundGrantIntent, GRANT_INTENT_SCHEMA } from './grant-intent.mjs';
 import { assertGitHubSessionIdentity } from './human-identity.mjs';
 
 const GRANT_SCHEMA = 'EC-ARCHAITECT-EXECUTION-GRANT-RECORD-V1';
@@ -119,11 +119,7 @@ export class ExecutionGrantLifecycle {
   async issue({ confirmedIntent: intent, confirmationId, session, isSessionCurrent }) {
     try { assertGitHubSessionIdentity(session); } catch { reject('EXECUTION_GRANT_SESSION_REQUIRED'); }
     if (isSessionCurrent?.() !== true) reject('EXECUTION_GRANT_SESSION_REQUIRED');
-    const candidate = parseGrantIntent(Object.fromEntries(Object.keys(intent ?? {}).filter(key =>
-      ['provider', 'repository', 'workspace', 'plan', 'request', 'filesystem', 'network', 'operations', 'limits', 'expiresAt'].includes(key))
-      .map(key => [key, key === 'plan' ? {
-        planId: intent.plan?.planId, revision: intent.plan?.revision, planDigest: intent.plan?.planDigest,
-      } : intent[key]])));
+    const candidate = parseBoundGrantIntent(intent);
     const result = await this.repository.transact(this.binding, async ({ current }) => {
       const state = current.state;
       const digestOfIntent = authorizationDigest(intent);
@@ -160,17 +156,21 @@ export class ExecutionGrantLifecycle {
 
   async consume({ grantId, intentDigest, admissionDigest, executionRequestId, taskId, leaseId, verifyCurrent }) {
     if (typeof verifyCurrent !== 'function') reject('EXECUTION_GRANT_ADMISSION_UNVERIFIED');
+    let deadline;
     const result = await this.repository.transact(this.binding, async ({ current }) => {
       const record = current.state?.executionGrants?.[grantId];
       if (!record || record.status !== 'ISSUED' ||
           record.intentDigest !== intentDigest || record.admissionDigest !== admissionDigest ||
           record.intent.request.requestId !== executionRequestId || record.intent.request.taskId !== taskId ||
           Date.parse(record.expiresAt) <= Date.now()) reject('EXECUTION_GRANT_CONSUME_DENIED');
-      if (await verifyCurrent({ intent: record.intent, leaseId }) !== true) reject('EXECUTION_GRANT_ADMISSION_UNVERIFIED');
+      deadline = Date.parse(record.expiresAt);
+      if (!Number.isFinite(deadline) || await verifyCurrent({ intent: record.intent, leaseId }) !== true) reject('EXECUTION_GRANT_ADMISSION_UNVERIFIED');
       return { requestId: `grant-consume-${grantId}`, expectedSequence: current.sequence,
         type: 'execution-grant-consume', payload: { grantId, intentDigest, admissionDigest,
           executionRequestId, taskId, leaseId } };
-    });
+    }, { beforePublish: () => {
+      if (!(Date.now() < deadline)) reject('EXECUTION_GRANT_CONSUME_DENIED');
+    } });
     return { grant: result.view.state.executionGrants[grantId], eventId: result.event.eventId };
   }
 

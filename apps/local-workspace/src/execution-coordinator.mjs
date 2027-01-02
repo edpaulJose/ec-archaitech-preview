@@ -46,13 +46,59 @@ export function assessExecutionEvidence(record) {
 
 export function assertProviderExecutionUnavailable(provider = null) { if (!provider?.executionAuthorization || provider.executionAuthorization !== 'granted') throw new ProviderQualificationError('EXECUTION_COORDINATOR_PROVIDER_AUTH_REQUIRED'); if (typeof provider.execute !== 'function') throw new ProviderQualificationError('EXECUTION_COORDINATOR_PROVIDER_EXECUTOR_UNAVAILABLE'); throw new ProviderQualificationError('EXECUTION_COORDINATOR_PROVIDER_EXECUTION_NOT_ENABLED'); }
 
-async function atomicWrite(file, value) { await fs.mkdir(path.dirname(file), { recursive: true, mode: 0o700 }); const temp = `${file}.tmp-${process.pid}-${crypto.randomUUID()}`; const handle = await fs.open(temp, 'wx', 0o600); try { await handle.writeFile(`${JSON.stringify(value, null, 2)}\n`, 'utf8'); await handle.sync(); } finally { await handle.close(); } await fs.rename(temp, file); }
+// Publish a fully synced intent exactly once even under competing processes.
+// An uncertain publish can be reconciled by the same request ID, never replayed.
+async function publish(file, record) {
+  const directory = path.dirname(file);
+  await fs.mkdir(directory, { recursive: true, mode: 0o700 });
+  const pending = file + '.pending-' + crypto.randomUUID();
+  const handle = await fs.open(pending, 'wx', 0o600);
+  try {
+    try { await handle.writeFile(JSON.stringify(record) + '\n'); await handle.sync(); }
+    finally { await handle.close(); }
+    try { await fs.link(pending, file); }
+    catch (error) { if (error.code === 'EEXIST') return false; throw error; }
+    return true;
+  } finally {
+    await fs.unlink(pending);
+    const parent = await fs.open(directory, 'r');
+    try { await parent.sync(); } finally { await parent.close(); }
+  }
+}
 
 export class ExecutionCoordinatorStore {
-  constructor(dataDirectory, projectIdentity) { if (!dataDirectory) throw new Error('EXECUTION_COORDINATOR_INPUT_INVALID'); this.dataDirectory = dataDirectory; this.projectIdentity = identity(projectIdentity); }
-  #file(id) { return path.join(this.dataDirectory, 'execution-coordination', this.projectIdentity.projectId, `${id}.json`); }
-  async create(record) { validateExecutionRequest(record, this.projectIdentity); const file = this.#file(record.requestId); try { return { duplicate: true, request: await this.get(record.requestId) }; } catch (error) { if (error.code !== 'ENOENT' && error.message !== 'EXECUTION_COORDINATOR_NOT_FOUND') throw error; } await atomicWrite(file, record); return { duplicate: false, request: record }; }
-  async get(id) { try { return validateExecutionRequest(JSON.parse(await fs.readFile(this.#file(id), 'utf8')), this.projectIdentity); } catch (error) { if (error.code === 'ENOENT') throw Object.assign(new Error('EXECUTION_COORDINATOR_NOT_FOUND'), { code: 'EXECUTION_COORDINATOR_NOT_FOUND' }); if (error instanceof SyntaxError) throw new Error('EXECUTION_COORDINATOR_PERSISTENCE_INVALID'); throw error; } }
+  constructor(dataDirectory, projectIdentity) {
+    if (!dataDirectory) throw new Error('EXECUTION_COORDINATOR_INPUT_INVALID');
+    this.dataDirectory = dataDirectory;
+    this.projectIdentity = identity(projectIdentity);
+  }
+  #file(id) {
+    const project = this.projectIdentity.projectId;
+    if (![id, project].every(value => typeof value === 'string' && /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/.test(value))) {
+      throw new Error('EXECUTION_COORDINATOR_INPUT_INVALID');
+    }
+    return path.join(this.dataDirectory, 'execution-coordination', project, id + '.json');
+  }
+  async create(record) {
+    const candidate = validateExecutionRequest(structuredClone(record), this.projectIdentity);
+    const created = await publish(this.#file(candidate.requestId), candidate);
+    const request = await this.get(candidate.requestId);
+    if (candidate.integrityDigest !== request.integrityDigest) throw new Error('EXECUTION_COORDINATOR_REQUEST_CONFLICT');
+    return { duplicate: !created, request };
+  }
+  async get(id) {
+    try {
+      const file = this.#file(id);
+      if (!(await fs.lstat(file)).isFile()) throw new Error('EXECUTION_COORDINATOR_PATH_CONFLICT');
+      const record = validateExecutionRequest(JSON.parse(await fs.readFile(file, 'utf8')), this.projectIdentity);
+      if (record.requestId !== id) throw new Error('EXECUTION_COORDINATOR_REQUEST_CONFLICT');
+      return record;
+    } catch (error) {
+      if (error.code === 'ENOENT') throw Object.assign(new Error('EXECUTION_COORDINATOR_NOT_FOUND'), { code: 'EXECUTION_COORDINATOR_NOT_FOUND' });
+      if (error instanceof SyntaxError) throw new Error('EXECUTION_COORDINATOR_PERSISTENCE_INVALID');
+      throw error;
+    }
+  }
 }
 
 export const executionCoordinatorPolicy = Object.freeze({ providerExecution: 'separately-authorized', developerExecution: 'separately-authorized', targetRepositoryWrites: 'not-authorized', evidenceAuthority: 'unavailable-without-authoritative-collector', unsupportedProvider: 'fail-closed' });

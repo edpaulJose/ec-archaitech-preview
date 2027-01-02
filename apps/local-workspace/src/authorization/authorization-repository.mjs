@@ -221,7 +221,7 @@ export class AuthorizationRepository {
     this.#waitMs = waitMs;
     this.#checkpoint = checkpoint;
     this.#rules = new Map(Object.entries(operations).map(([type, rule]) => {
-      exact(rule, ['kind', 'terminal', 'transition'], 'AUTHORIZATION_CONFIGURATION_INVALID');
+      exact(rule, ['kind', 'terminal', 'transition', ...(rule.replayOnly === true ? ['replayOnly'] : [])], 'AUTHORIZATION_CONFIGURATION_INVALID');
       requireCondition(ID.test(type) && ['host', 'project'].includes(rule.kind) &&
         typeof rule.transition === 'function' && typeof rule.terminal === 'boolean',
       'AUTHORIZATION_CONFIGURATION_INVALID');
@@ -288,7 +288,7 @@ export class AuthorizationRepository {
     requireCondition(schema === SCHEMA && Array.isArray(events) &&
       canonical(aggregate.binding) === canonical(binding), 'AUTHORIZATION_AGGREGATE_INVALID');
     requireCondition(integrityDigest === digest({ schema, binding, events }), 'AUTHORIZATION_AGGREGATE_INVALID');
-    const eventIds = new Set();
+    const eventIds = new Map();
     const requests = new Map();
     let priorHash = null;
     let state = null;
@@ -304,8 +304,14 @@ export class AuthorizationRepository {
         typeof event.recordedAt === 'string' && new Date(event.recordedAt).toISOString() === event.recordedAt &&
         event.recordedAt >= recordedAt &&
         event.requestDigest === digest(command) && eventHash === digest(body), 'AUTHORIZATION_EVENT_INVALID');
-      state = this.#transition(binding, state, { ...event.command, sequence: event.sequence, recordedAt: event.recordedAt });
-      eventIds.add(event.eventId);
+      state = this.#transition(binding, state, {
+        ...event.command, sequence: event.sequence, recordedAt: event.recordedAt,
+        ...(this.#rules.get(command.type)?.replayOnly ? {
+          priorHash: event.priorHash, eventId: event.eventId,
+          approvalCommand: eventIds.get(command.payload.record?.review?.approvalEventId) ?? null,
+        } : {}),
+      });
+      eventIds.set(event.eventId, command);
       requests.set(command.requestId, event);
       priorHash = eventHash;
       recordedAt = event.recordedAt;
@@ -416,6 +422,9 @@ export class AuthorizationRepository {
       await check();
       if (input === null) return { view: current.view, event: null, duplicate: false };
       const command = checkCommand(input);
+      // The local aggregate is not a protected head. Even a duplicate must
+      // never be returned as a successful protected publication here.
+      requireCondition(!this.#rules.get(command.type)?.replayOnly, 'AUTHORIZATION_PROTECTED_LEDGER_REQUIRED');
       const requestDigest = digest(command);
       const existing = current.requests.get(command.requestId);
       if (existing) {

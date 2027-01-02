@@ -272,6 +272,8 @@ export async function validatePlanArchitecture(dataDirectory, identity, plan) {
     const decision = registry.decisions.find(item => item.decisionId === id);
     if (!decision || (await architectureDecisionValidity(dataDirectory, identity, decision)).status !== 'CURRENT')
       throw new PlanApprovalError('PLAN_ARCHITECTURE_NOT_CURRENT');
+    if (bound && decision.recommendation?.status === 'unresolved')
+      throw new PlanApprovalError('PLAN_ARCHITECTURE_UNRESOLVED');
     if (bound && !bound.architecture.some(item => item.decisionId === id && item.revision === decision.revision && item.digest === decision.proposalDigest))
       throw new PlanApprovalError('PLAN_ARCHITECTURE_BINDING_STALE');
   }
@@ -308,7 +310,8 @@ export async function validatePlanArchitecture(dataDirectory, identity, plan) {
         task.criterionRefs.some(ref => !context.requirements.some(item => item.requirementId === ref.requirementId &&
           task.requirementIds.includes(ref.requirementId) && Number.isSafeInteger(ref.criterionIndex) && ref.criterionIndex >= 0 && ref.criterionIndex < item.acceptanceCriteria.length)) ||
         !task.acceptanceCriteria?.length || !task.verificationRequirements?.length ||
-        task.verificationRequirements.some(command => !commands.includes(command))) throw new PlanApprovalError('PLAN_TASK_TRACEABILITY_INVALID');
+        task.verificationRequirements.some(command => !commands.includes(command) ||
+          !plan.authorizedImplementationScope.verificationCommands.includes(command))) throw new PlanApprovalError('PLAN_TASK_TRACEABILITY_INVALID');
     for (const ref of task.criterionRefs) covered.add(`${ref.requirementId}:${ref.criterionIndex}`);
   }
   if (context.requirements.some(item => item.acceptanceCriteria.some((_, index) => !covered.has(`${item.requirementId}:${index}`))))

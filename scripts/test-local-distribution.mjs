@@ -56,6 +56,8 @@ test('standalone tarball installs, onboards, serves bound MCP and preserves data
   assert.doesNotMatch(guide, /pnpm run build|## Development reference/);
   assert.match(await fs.readFile(path.join(installed, 'THIRD_PARTY_NOTICES.md'), 'utf8'), /tree-sitter-javascript/);
   const metadata = JSON.parse(await fs.readFile(path.join(installed, 'package.json'), 'utf8'));
+  assert.equal(metadata.version, '0.1.1-preview.2');
+  assert.equal(path.basename(artifact), metadata.name + '-' + metadata.version + '.tgz');
   assert.equal(metadata.private, true);
   assert.equal(metadata.license, 'MIT');
   for (const name of ['LICENSE', 'THIRD_PARTY_NOTICES.md']) {
@@ -209,7 +211,14 @@ test('standalone tarball installs, onboards, serves bound MCP and preserves data
   await fs.cp(data, evidence.browserFixtureData, { recursive: true });
 
   await fs.writeFile(path.join(repo, 'app.js'), 'export const value = 2;\n'); assert.equal((await call('project_context')).isError, true);
-  assert.deepEqual(JSON.parse((await call('task_reconciliation', { taskId: 'test' })).content[0].text), review);
+  const staleReview = JSON.parse((await call('task_reconciliation', { taskId: 'test' })).content[0].text);
+  const refreshAction = 'Run ec-archaitech projects refresh, then reopen the review.';
+  assert.equal(review.feedbackEligible, true);
+  assert.match(review.profileDigest, /^[0-9a-f]{64}$/);
+  assert.deepEqual(staleReview, { ...review, feedbackEligible: false, profileDigest: null, nextAction: refreshAction,
+    deliveryReview: { ...review.deliveryReview, nextAction: refreshAction,
+      reasons: [refreshAction, 'Review the current approved plan and its requirements.', ...review.deliveryReview.reasons] } });
+  assert.deepEqual(JSON.parse(await run(cli, ['tasks', 'reconcile', '--task', 'test'])).reconciliation, staleReview);
   assert.equal((await call('task_context')).isError, true);
   assert.equal(JSON.parse((await call('execution_readiness')).content[0].text).developerControlled.status, 'BLOCKED');
   assert.equal(JSON.parse(await run(cli, ['projects', 'refresh'])).understanding.status, 'CURRENT'); assert.equal((await call('project_context')).isError, undefined);

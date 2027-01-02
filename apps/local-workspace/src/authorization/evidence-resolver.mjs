@@ -1,3 +1,5 @@
+import { authorizationDigest } from './authorization-repository.mjs';
+import { inspectProtectedReceipt } from '../protected-verification.mjs';
 import { validateRequirementRecord } from '../requirements-registry.mjs';
 import { validateArchitectureDecision } from '../architecture-decisions.mjs';
 import { validatePlan } from '../engineering-plan-approval.mjs';
@@ -119,4 +121,53 @@ export function resolvePlanEvidence(plan, projectIdentity, expected = {}) {
   if (expected.planRevision != null && plan.planRevision !== expected.planRevision) throw new EvidenceResolutionError('EVIDENCE_PLAN_REVISION_MISMATCH');
   if (expected.planDigest != null && plan.planDigest !== expected.planDigest) throw new EvidenceResolutionError('EVIDENCE_PLAN_DIGEST_MISMATCH');
   return Object.freeze({ kind: 'plan', projectId: plan.projectId, projectIdentityDigest: plan.projectIdentityDigest, planId: plan.planId, planRevision: plan.planRevision, planDigest: plan.planDigest, authorizedImplementationScope: plan.authorizedImplementationScope, explicitExclusions: plan.explicitExclusions });
+}
+
+// The host supplies custody and resolveCurrent through a private composition
+// boundary. There is deliberately no default filesystem or local-trust fallback.
+// Atomic commitExclusive must fence the project/operation at the current ledger
+// sequence, durably retain the bytes and prohibit replacement. Never retry a
+// failed write here. Resolve the expected digest in a fresh process instead.
+export function taskReceiptResolver({ custody, resolveCurrent } = {}) {
+  const requireCustody = () => {
+    if (!custody || typeof custody.readRetained !== 'function' || typeof resolveCurrent !== 'function')
+      throw new EvidenceResolutionError('PROTECTED_CUSTODY_UNAVAILABLE');
+  };
+  async function inspect(bytes) {
+    if (!Buffer.isBuffer(bytes) || bytes.length > 16 * 1024 * 1024)
+      throw new EvidenceResolutionError('PROTECTED_ARTIFACT_INVALID');
+    const envelope = JSON.parse(bytes.toString('utf8'));
+    if (!Buffer.from(canonicalJson(envelope)).equals(bytes))
+      throw new EvidenceResolutionError('PROTECTED_ARTIFACT_INVALID');
+    const { binding, policy } = await resolveCurrent();
+    const result = inspectProtectedReceipt(envelope, binding, policy);
+    return { result, key: { projectIdentityDigest: binding.projectIdentityDigest, operationId: binding.operationId,
+      sequence: policy.sequence, receiptDigest: result.receiptDigest, retainUntil: envelope.receipt.retainUntil } };
+  }
+  async function resolve(receiptDigest) {
+    requireCustody();
+    if (!isDigest(receiptDigest)) throw new EvidenceResolutionError('PROTECTED_ARTIFACT_INVALID');
+    const { binding, policy } = await resolveCurrent();
+    const query = { projectIdentityDigest: binding.projectIdentityDigest, operationId: binding.operationId,
+      sequence: policy.sequence, receiptDigest };
+    const artifact = await custody.readRetained({ ...query });
+    if (!artifact || !Buffer.isBuffer(artifact.bytes) || sha256(artifact.bytes) !== receiptDigest)
+      throw new EvidenceResolutionError('PROTECTED_ARTIFACT_UNAVAILABLE');
+    const { result, key } = await inspect(Buffer.from(artifact.bytes));
+    if (canonicalJson(key) !== canonicalJson(artifact.seal) ||
+        canonicalJson(key) !== canonicalJson({ ...query, retainUntil: key.retainUntil }))
+      throw new EvidenceResolutionError('PROTECTED_RETENTION_CONFLICT');
+    return result;
+  }
+  async function publish(envelope) {
+    requireCustody();
+    if (typeof custody.commitExclusive !== 'function') throw new EvidenceResolutionError('PROTECTED_CUSTODY_UNAVAILABLE');
+    const address = authorizationDigest(envelope);
+    const bytes = Buffer.from(canonicalJson(envelope));
+    if (sha256(bytes) !== address) throw new EvidenceResolutionError('PROTECTED_ARTIFACT_INVALID');
+    const { key } = await inspect(bytes);
+    await custody.commitExclusive({ ...key }, bytes);
+    return resolve(address);
+  }
+  return Object.freeze({ publish, resolve });
 }

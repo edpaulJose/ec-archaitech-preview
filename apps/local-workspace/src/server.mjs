@@ -1,4 +1,5 @@
-import { DeliveryFeedbackStore } from './delivery-feedback-contracts.mjs';
+import { correctionCriteria } from './guided-project-discovery.mjs';
+import { DeliveryFeedbackStore, correctionSource, requireCurrentFeedback } from './delivery-feedback-contracts.mjs';
 import { inspectRepositoryUnderstanding, refreshRepositoryUnderstanding } from './profile-composition.mjs';
 import { discoverRepositoryManifest } from './repository-manifest.mjs';
 import { readStableBatch } from './stable-source-read.mjs';
@@ -21,7 +22,7 @@ import { createTaskSchedule, TaskOrchestrationStore } from './task-orchestration
 import { evaluateExecutionAdmission } from './execution-admission.mjs';
 import { DisposableExecutionWorkspaceStore } from './disposable-execution-workspace.mjs';
 import { ProviderQualificationStore } from './provider-qualification.mjs';
-import { readTaskReconciliation, buildProjectWorkspace, projectWorkspaceSection, readEngineeringPlanProjection } from './workspace-read-models.mjs';
+import { readVerifierConfiguration, readReviewProjects, readTaskReconciliation, buildProjectWorkspace, projectWorkspaceSection, readEngineeringPlanProjection } from './workspace-read-models.mjs';
 import { analyzeTaskImpact } from './task-dependency-intelligence.mjs';
 import { analyzeArchitecture, analyzeArchitectureImpact, trackArchitectureChanges } from './architecture-relationship-intelligence.mjs';
 import { AgentRuntime } from './agent-runtime.mjs';
@@ -30,7 +31,7 @@ import { ProjectProfileStore } from './repository-profile.mjs';
 import { readCurrentGraphSnapshot } from './knowledge-graph.mjs';
 import { EngineeringMemoryStore } from './engineering-memory.mjs';
 import { collectGitEvidence } from './git-intelligence.mjs';
-import { ProjectLifecycleStore } from './project-lifecycle.mjs';
+import { recoveryAction, ProjectLifecycleStore } from './project-lifecycle.mjs';
 import { RequirementsStore } from './requirements-registry.mjs';
 import { ArchitectureDecisionStore, readArchitectureContext } from './architecture-decisions.mjs';
 import { buildAdaptiveDiscoveryQuestions, GuidedDiscoveryError, GuidedProjectDiscoveryStore, summarizeRepositoryInvestigation } from './guided-project-discovery.mjs';
@@ -304,7 +305,7 @@ function requestError(error) {
     ['APPROVAL_NOT_ACTIVE', [409, 'The approval is not active.']],
   ]);
   const entry = known.get(error?.message);
-  return entry ? [entry[0], entry[1], error.message] : [500, 'The request could not be completed.', 'REQUEST_FAILED'];
+  return entry ? [entry[0], recoveryAction(error.message) ?? entry[1], error.message] : [500, 'The request could not be completed.', 'REQUEST_FAILED'];
 }
 
 function planRequirementsBinding(plan) {
@@ -422,19 +423,7 @@ export function createWorkspaceServer({ clients = new Set(), dataDirectory = def
   commissionProtection = process.env.EC_COMMISSION_PROTECTION === '1',
   offlineVerifierConfig = process.env.EC_OFFLINE_VERIFIER_CONFIG } = {}) {
   let verificationRecovery = { status: offlineVerifierConfig ? 'PENDING' : 'NOT_CONFIGURED' };
-  const verifierConfiguration = async () => {
-    if (!offlineVerifierConfig) return null;
-    if (!path.isAbsolute(offlineVerifierConfig)) throw new Error('INVALID_CONFIGURATION');
-    const handle = await fs.open(offlineVerifierConfig, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
-    let configuration;
-    try {
-      const stat = await handle.stat();
-      if (!stat.isFile() || stat.nlink !== 1 || stat.uid !== process.getuid() || (stat.mode & 0o077) || stat.size > 65536) throw new Error('INVALID_CONFIGURATION');
-      configuration = JSON.parse(await handle.readFile('utf8'));
-    } finally { await handle.close(); }
-    if (await fs.realpath(configuration.dataDirectory) !== await fs.realpath(dataDirectory)) throw new Error('DATA_ROOT_MISMATCH');
-    return configuration;
-  };
+  const verifierConfiguration = () => readVerifierConfiguration(dataDirectory, offlineVerifierConfig);
   const recoverVerification = async () => {
     if (!offlineVerifierConfig) return;
     try {
@@ -543,15 +532,12 @@ export function createWorkspaceServer({ clients = new Set(), dataDirectory = def
   };
   // loadRegistry commissions the data directory and chmods it. Review
   // requests must only read an existing registry, even on an empty install.
-  const reviewProjects = async () => {
-    const file = await fs.open(path.join(dataDirectory, 'projects.json'), constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
-    try {
-      if (!(await file.stat()).isFile()) throw Error('PROJECT_REGISTRY_INVALID');
-      const record = JSON.parse(await file.readFile('utf8'));
-      if (record.schema !== 'EC-AIRCHITECT-PROJECT-REGISTRY-V1' || !Array.isArray(record.projects)) throw Error('PROJECT_REGISTRY_INVALID');
-      await checkInstallation(dataDirectory, record.projects, protection);
-      return record.projects;
-    } finally { await file.close(); }
+  const reviewProjects = () => readReviewProjects(dataDirectory, protection);
+  const currentReview = async (projectId, selection) => {
+    const matches = (await reviewProjects()).filter(item => item.id === projectId);
+    if (matches.length !== 1) throw Error('REVIEW_PROJECT_UNAVAILABLE');
+    const config = await verifierConfiguration();
+    return readTaskReconciliation({ dataDirectory, project: matches[0], selection, directory: config?.operationDirectory });
   };
   // A scan timestamp participates in confirmation bindings. A read of unchanged
   // files must not manufacture a new timestamp or invalidate a decision.
@@ -893,6 +879,23 @@ export function createWorkspaceServer({ clients = new Set(), dataDirectory = def
         const project = await getProject(discoveryRoute[1]);
         const identity = await createProjectIdentity(project);
         const store = new GuidedProjectDiscoveryStore(dataDirectory, identity);
+        const checkedCorrection = async (source, action, publishing = false) => {
+          if (request.headers.origin !== 'http://' + request.headers.host ||
+              !request.headers['content-type']?.startsWith('application/json') || await requiresGitHubRequirementsOwner(project, identity))
+            return null;
+          const actor = requestSession({});
+          if (actor.identityDigest !== project.ownerIdentityDigest) throw new Error('APPROVAL_ROLE_REQUIRED');
+          const prepare = async () => {
+            const review = await currentReview(project.id, source);
+            try { requireCurrentFeedback(review, source); }
+            catch { throw new Error('PROJECT_STATE_STALE'); }
+            return action();
+          };
+          // The registry takes its own plan lock before publishing a correction.
+          if (publishing) return (await prepare())();
+          return new EngineeringPlanStore(dataDirectory, identity).withLockedRegistry(
+            async () => (await prepare())(), { historicalRead: true });
+        };
         const currentFreshness = async session => {
           if (!session || session.projectId !== project.id || session.projectIdentityDigest !== identity.identityDigest || session.canonicalRepositoryRoot !== identity.repositoryRoot) throw new GuidedDiscoveryError('DISCOVERY_PROJECT_BINDING_MISMATCH');
           if (!project.lastScan || !project.lastScanAt || project.lastScanAt !== session.scanIdentity.scanAt) throw new Error('PROJECT_STATE_STALE');
@@ -916,7 +919,7 @@ export function createWorkspaceServer({ clients = new Set(), dataDirectory = def
         if (request.method !== 'POST') return sendJson(response, 405, { error: 'METHOD_NOT_ALLOWED' });
         const input = await readJsonBody(request);
         if (!discoveryRoute[2]) {
-          if (Object.keys(input).some(field => !['intent', 'objective', 'expectedRevision'].includes(field))) throw new Error('REQUEST_AUTHORITY_FIELDS_REJECTED');
+          if (Object.keys(input).some(field => !['intent', 'objective', 'expectedRevision', 'feedbackId'].includes(field))) throw new Error('REQUEST_AUTHORITY_FIELDS_REJECTED');
           if (!project.lastScan || !project.lastScanAt) throw new GuidedDiscoveryError('DISCOVERY_SCAN_REQUIRED');
           const observedScan = await scanRepository(project.repositoryPath);
           const context = await collectAssistantSourceContext(project.repositoryPath, observedScan, { question: input.objective });
@@ -924,13 +927,21 @@ export function createWorkspaceServer({ clients = new Set(), dataDirectory = def
           const persistedInvestigation = summarizeRepositoryInvestigation({ projectIdentity: identity, project, scan: project.lastScan, scanAt: project.lastScanAt, context: persistedContext });
           const investigation = summarizeRepositoryInvestigation({ projectIdentity: identity, project, scan: observedScan, scanAt: project.lastScanAt, context });
           if (persistedInvestigation.scanIdentity !== investigation.scanIdentity) throw new Error('PROJECT_STATE_STALE');
-          const { record, session, idempotent } = await store.begin({ intent: input.intent, objective: input.objective, investigation, questions: buildAdaptiveDiscoveryQuestions(input.objective), expectedRevision: input.expectedRevision });
+          const begin = () => store.begin({ feedbackId: input.feedbackId, intent: input.intent, objective: input.objective, investigation, questions: buildAdaptiveDiscoveryQuestions(input.objective), expectedRevision: input.expectedRevision });
+          let started;
+          if (input.feedbackId !== undefined) {
+            const history = await new DeliveryFeedbackStore(dataDirectory, identity).read();
+            const source = correctionSource(history, input.feedbackId);
+            started = await checkedCorrection(source, () => begin);
+            if (!started) return sendJson(response, 403, { error: 'CORRECTION_REVIEW_REQUIRED' });
+          } else started = await begin();
+          const { record, session, idempotent } = started;
           const lifecycle = new ProjectLifecycleStore(dataDirectory, identity);
           const existingLifecycle = await lifecycle.read();
           if (!existingLifecycle) await lifecycle.create({ intent: input.intent, objective: session.objective }).catch(error => { if (error.code !== 'LIFECYCLE_CONFLICT') throw error; });
           return sendJson(response, idempotent ? 200 : 201, { discovery: record, session, idempotent });
         }
-        const requirementsStore = new RequirementsStore(dataDirectory, identity);
+        const requirementsStore = new RequirementsStore(dataDirectory, identity, { offlineVerifierConfig, protection });
         await recoverRequirements(project, identity, requirementsStore);
         const record = await store.read(), session = record.sessions.find(item => item.sessionId === discoveryRoute[2]);
         if (!session) throw new GuidedDiscoveryError('DISCOVERY_SESSION_NOT_FOUND');
@@ -950,12 +961,11 @@ export function createWorkspaceServer({ clients = new Set(), dataDirectory = def
         }
         if (discoveryRoute[3] === 'revise') {
           if (Object.keys(input).some(field => !['requirements', 'expectedRevision', 'expectedDigest', 'expectedDiscoveryRevision', 'expectedDiscoveryDigest'].includes(field))) throw new Error('REQUEST_AUTHORITY_FIELDS_REJECTED');
-          const requirements = new RequirementsStore(dataDirectory, identity);
-          const result = await requirements.reviseWithDiscovery({ sessionId: session.sessionId, requirements: input.requirements, expectedRevision: input.expectedRevision, expectedDigest: input.expectedDigest, expectedDiscoveryRevision: input.expectedDiscoveryRevision, expectedDiscoveryDigest: input.expectedDiscoveryDigest });
+          const result = await requirementsStore.reviseWithDiscovery({ sessionId: session.sessionId, requirements: input.requirements, expectedRevision: input.expectedRevision, expectedDigest: input.expectedDigest, expectedDiscoveryRevision: input.expectedDiscoveryRevision, expectedDiscoveryDigest: input.expectedDiscoveryDigest });
           return sendJson(response, 200, { requirements: result.registry, discovery: result.discovery, session: result.discovery.sessions.find(item => item.sessionId === session.sessionId), idempotent: result.idempotent, planApproval: 'NOT_APPROVED', executionAuthorization: 'NOT_GRANTED' });
         }
         if (discoveryRoute[3] === 'requirements') {
-          if (Object.keys(input).some(field => !['expectedRevision', 'expectedRequirementsRevision'].includes(field))) throw new Error('REQUEST_AUTHORITY_FIELDS_REJECTED');
+          if (Object.keys(input).some(field => !['expectedRevision', 'expectedRequirementsRevision', 'correctionDigest'].includes(field))) throw new Error('REQUEST_AUTHORITY_FIELDS_REJECTED');
           if (input.expectedRevision !== record.revision) throw new GuidedDiscoveryError('DISCOVERY_REVISION_CONFLICT');
           if (session.status !== 'REQUIREMENTS_REVIEW' || session.questions.some(item => item.resolution === 'open')) throw new GuidedDiscoveryError('DISCOVERY_QUESTIONS_UNRESOLVED');
           const requirements = requirementsStore, current = await requirements.read();
@@ -970,22 +980,39 @@ export function createWorkspaceServer({ clients = new Set(), dataDirectory = def
           const repositoryReferences = session.investigation.observed.relevantFiles.slice(0, 16).map(item => ({ reference: `repository:${item.path}`, kind: 'repository-source', digest: item.digest, status: 'CURRENT' }));
           const combinedEvidence = [...objectiveReferences, ...clarificationReferences, repositoryScanEvidence, ...repositoryReferences];
           const criteria = [...new Set([`The application satisfies the stated outcome: ${session.objective}`, ...answers.map(value => `The agreed behavior is observable: ${value}`), 'Relevant automated verification is identified and its result is not represented as passed until it is run.'])];
-          const base = { classification: 'functional', status: 'proposed', assumptions: deferred, constraints: ['Project-bound changes; planning does not authorize execution.'], ambiguities: deferred, exclusions: ['Provider execution', 'Developer execution', 'Deployment'], acceptanceCriteria: criteria, sourceReferences: [`objective:${session.sessionId}`, ...session.questions.filter(item => item.resolution === 'answered').map(item => `clarification:${item.questionId}`), repositoryScanReference, ...repositoryReferences.map(item => item.reference)], evidence: combinedEvidence, unresolvedQuestions: [], dependencies: [], securityImplications: ['No execution authority follows from requirements confirmation.'] };
+          const base = { classification: 'functional', status: 'proposed', assumptions: deferred, constraints: ['Project-bound changes; planning does not authorize execution.'], ambiguities: deferred, exclusions: ['Provider execution', 'Developer execution', 'Deployment'], acceptanceCriteria: criteria, sourceReferences: [`objective:${session.sessionId}`, ...(session.correction ? [`feedback:${session.correction.requestId}:${session.correction.feedbackDigest}`] : []), ...session.questions.filter(item => item.resolution === 'answered').map(item => `clarification:${item.questionId}`), repositoryScanReference, ...repositoryReferences.map(item => item.reference)], evidence: combinedEvidence, unresolvedQuestions: [], dependencies: [], securityImplications: ['No execution authority follows from requirements confirmation.'] };
           const functionalId = `REQ-F-${sessionKey}`, qualityId = `REQ-NF-${sessionKey}`;
           const assumptions = [...deferred, ...(session.investigation.observed.omittedRelevantFiles.length ? [`Additional potentially relevant files were omitted from the bounded investigation: ${session.investigation.observed.omittedRelevantFiles.join(', ')}`] : [])];
           const risks = [...(session.investigation.observed.dirty ? ['The repository working tree was dirty at the observed scan.'] : []), ...(session.investigation.observed.omittedRelevantFiles.length ? ['The bounded source context may not include every relevant implementation file.'] : [])];
-          const result = await requirements.reviseWithDiscovery({ sessionId: session.sessionId,
+          const publish = requirementsSet => requirements.reviseWithDiscovery({ sessionId: session.sessionId,
             expectedRevision: current.revision, expectedDigest: current.integrityDigest,
             expectedDiscoveryRevision: record.revision, expectedDiscoveryDigest: record.integrityDigest,
-            requirements: [
+            requirements: requirementsSet, sessionAssumptions: assumptions, sessionRisks: risks,
+            correctionDigest: input.correctionDigest,
+          });
+          let result;
+          if (session.correction) {
+            const source = session.correction;
+            if (input.correctionDigest !== source.feedbackDigest) throw new Error('PROJECT_STATE_STALE');
+            result = await checkedCorrection(source, () => {
+              const revised = current.requirements.map(prior => ({
+                ...prior, status: 'proposed', sourceReferences: base.sourceReferences, evidence: combinedEvidence,
+                ...(prior.requirementId === source.requirementId ? correctionCriteria(prior, session) : {}),
+                assumptions: [...new Set([...prior.assumptions, ...deferred])]
+              }));
+              return () => publish(revised);
+            }, true);
+            if (!result) return sendJson(response, 403, { error: 'CORRECTION_REVIEW_REQUIRED' });
+          } else {
+            if (input.correctionDigest !== undefined) throw new Error('REQUEST_AUTHORITY_FIELDS_REJECTED');
+            result = await publish([
               { ...base, requirementId: functionalId, text: [session.objective, ...answers.map(value => `Clarification: ${value}`)].join('\n') },
               { ...base, requirementId: qualityId, classification: 'non-functional',
                 text: 'Preserve repository conventions, project isolation, and truthful verification status; keep implementation and execution separately authorized.',
                 acceptanceCriteria: ['The plan is grounded in current repository evidence.', 'No execution or deployment is initiated by discovery or planning.'],
                 securityImplications: ['Project isolation remains enforced.', 'Human plan approval and execution authorization remain separate.'] },
-            ],
-            sessionAssumptions: assumptions, sessionRisks: risks,
-          });
+            ]);
+          }
           return sendJson(response, 200, { discovery: result.discovery,
             session: result.discovery.sessions.find(item => item.sessionId === session.sessionId),
             requirements: result.registry, idempotent: result.idempotent,
@@ -1018,7 +1045,7 @@ export function createWorkspaceServer({ clients = new Set(), dataDirectory = def
         const saved = await requirements.upsert(input, { expectedRevision: input.expectedRevision ?? null });
         return sendJson(response, 200, { requirement: saved, registry: await requirements.read() });
       }
-      const reviewRoute = url.pathname.match(/^\/api\/projects\/([0-9a-f-]+)\/task-reconciliation(?:\/(feedback))?$/i);
+      const reviewRoute = url.pathname.match(/^\/api\/projects\/([0-9a-f-]+)\/task-reconciliation(?:\/(feedback|user-test))?$/i);
       if (reviewRoute) {
         if (request.method !== (reviewRoute[2] ? 'POST' : 'GET')) return sendJson(response, 405, { error: 'METHOD_NOT_ALLOWED' });
         const fields = ['taskId', 'planId', 'planRevision', 'planDigest', 'operationId'];
@@ -1033,21 +1060,7 @@ export function createWorkspaceServer({ clients = new Set(), dataDirectory = def
         }
         if (selection.planId) selection.planRevision = Number(selection.planRevision);
         try {
-          const read = async () => {
-            const projects = await reviewProjects();
-            const matches = projects.filter(item => item.id === reviewRoute[1]);
-            if (matches.length !== 1) throw Error('REVIEW_PROJECT_UNAVAILABLE');
-            const configuration = await verifierConfiguration().catch(() => null);
-            return readTaskReconciliation({ dataDirectory, project: matches[0], selection, directory: configuration?.operationDirectory });
-          };
-          const feedbackProfile = async (identity, review) => {
-            if (!review.feedbackEligible) return null;
-            const architecture = await new ArchitectureDecisionStore(dataDirectory, identity).read();
-            if (!review.architecture.every(ref => architecture.decisions.some(item =>
-              item.decisionId === ref.decisionId && item.revision === ref.revision && item.proposalDigest === ref.digest))) return null;
-            const understanding = await inspectRepositoryUnderstanding({ dataDirectory, projectIdentity: identity });
-            return understanding.status === 'CURRENT' ? understanding.profile.integrityDigest : null;
-          };
+          const read = () => currentReview(reviewRoute[1], selection);
           if (reviewRoute[2]) {
             if (request.headers.origin !== 'http://' + request.headers.host || !request.headers['content-type']?.startsWith('application/json'))
               return sendJson(response, 403, { error: 'FEEDBACK_ORIGIN_REQUIRED' });
@@ -1059,17 +1072,12 @@ export function createWorkspaceServer({ clients = new Set(), dataDirectory = def
             const input = await readJsonBody(request);
             const session = requestSession(input);
             const saved = await new EngineeringPlanStore(dataDirectory, identity).withLockedRegistry(async () =>
-              new DeliveryFeedbackStore(dataDirectory, identity).recordReviewFeedback(input, session.identityDigest, async () => {
-                const review = await read();
-                return { ...review, profileDigest: await feedbackProfile(identity, review) };
-              }), { historicalRead: true });
-            return sendJson(response, 200, { requestId: saved.record.feedbackId, idempotent: saved.idempotent });
+              new DeliveryFeedbackStore(dataDirectory, identity)[reviewRoute[2] === 'feedback' ? 'recordReviewFeedback' : 'recordUserTest'](input, session.identityDigest, read), { historicalRead: true });
+            return sendJson(response, 200, { requestId: saved.record.feedbackId ?? saved.record.requestId, idempotent: saved.idempotent });
           }
           const first = await read(), reconciliation = await read();
           if (JSON.stringify(first) !== JSON.stringify(reconciliation)) throw Error('REVIEW_STATE_CHANGED');
-          const project = (await reviewProjects()).find(item => item.id === reviewRoute[1]);
-          const identity = await createProjectIdentity(project);
-          return sendJson(response, 200, { reconciliation, feedbackProfileDigest: await feedbackProfile(identity, reconciliation) });
+          return sendJson(response, 200, { reconciliation, feedbackProfileDigest: reconciliation.profileDigest });
         } catch (error) {
           const codes = ['REVIEW_SELECT_EXACT_PLAN', 'FEEDBACK_REVIEW_STALE', 'FEEDBACK_REPLAY_CONFLICT', 'FEEDBACK_BINDING_INVALID', 'FEEDBACK_INPUT_INVALID', 'FEEDBACK_FIELDS_INVALID', 'DELIVERY_STORE_BUSY'];
           const code = codes.includes(error.message) ? error.message : 'REVIEW_UNAVAILABLE';

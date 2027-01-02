@@ -174,3 +174,58 @@ test('requirements confirmation and OWNER revocation serialize under the SA-01 p
   await assert.rejects(repository.transact(binding, ({ current }) => command(current)), /TRUSTED_CONTEXT_ROLE_REQUIRED/);
   assert.equal((await repository.transact(binding)).view.events.filter(event => event.command.type === requirementsConfirmationEvent.type).length, 1);
 });
+
+test('task and delivery decisions replay separately with immutable bindings but cannot be minted on a local ledger', async t => {
+  const { authorizationDigest } = await import('../../src/authorization/authorization-repository.mjs');
+  const { completionDecisionTypes, completionDecisionRetry } = await import('../../src/authorization/approval-lifecycle.mjs');
+  const f = await fixture(t);
+  const result = await f.lifecycle.decide({ session: f.owner, plan: f.plan, decision: 'APPROVED' });
+  const { binding, head, sequence } = result.view;
+  const principalId = 'github:202';
+  // Historical event decoder only. A synthetic member is never written into the store.
+  const state = { ...result.view.state, githubMembers: { [principalId]: { role: 'OWNER', sequence: 1 } } };
+  const sha = 'a'.repeat(64);
+  const common = {
+    projectId: binding.projectId, repositoryIdentity: binding.repositoryIdentity, projectIdentityDigest: binding.projectIdentityDigest,
+    planId: f.plan.planId, planRevision: f.plan.planRevision, planDigest: f.plan.planDigest,
+    approvalId: result.decision.approvalId, approvalEventId: result.event.eventId,
+    scopeDigest: sha, approvedScopeDigest: result.decision.scopeDigest, requirementsDigest: sha, architectureDigest: sha,
+    workspaceDigest: sha, afterDigest: sha, policyDigest: sha, criteriaDigest: sha, verificationDigest: sha,
+    receiptDigest: sha, outcome: 'VERIFIED',
+  };
+  for (const review of [
+    { ...common, kind: 'task', taskId: 'TASK-1', operationId: 'operation-one', taskDigest: sha, beforeDigest: sha,
+      commandDigest: sha, actorId: 'developer', actorAssurance: 'CLAIMED' },
+    { ...common, kind: 'delivery', deliveryId: 'release-one', buildDigest: sha, userTestDigest: sha, acceptedTasksDigest: sha },
+  ]) {
+    const choice = { requestId: '0051b431-1577-443c-a17c-eedf20577d69', decision: 'ACCEPT', reason: '',
+      expectedSequence: sequence, reviewDigest: authorizationDigest(review) };
+    const record = { schema: 'EC-ARCHAITECT-HUMAN-COMPLETION-V1', review, choice, membershipSequence: 1,
+      principalId, assurance: 'GITHUB_OAUTH_USER', role: 'OWNER', previousEventId: null, ledgerHead: head };
+    const command = { requestId: 'completion-' + choice.requestId, expectedSequence: sequence,
+      type: completionDecisionTypes[review.kind], payload: { record } };
+    const event = { ...command, sequence: sequence + 1, approvalCommand: result.event.command, priorHash: head,
+      recordedAt: new Date().toISOString(), eventId: 'event-one' };
+    const replay = (e, s = state) => approvalOperations[command.type].transition({ event: e, binding, state: s });
+    const decoded = replay(event);
+    assert.equal(decoded.completionHistory[0].choice.decision, 'ACCEPT');
+    assert.equal(state.completionHistory, undefined);
+    assert.deepEqual(replay(JSON.parse(JSON.stringify(event))), decoded);
+    const retry = input => completionDecisionRetry({ state: decoded }, { principalId }, review.kind, input);
+    assert.equal(retry(choice).historical, true);
+    assert.throws(() => retry({ ...choice, reason: 'changed' }), /REQUEST_CONFLICT/);
+    assert.throws(() => replay(event, decoded), /DECISION_CONFLICT/);
+    assert.throws(() => replay(event, { ...state, githubMembers: {} }), /EVENT_INVALID/);
+    assert.throws(() => replay({ ...event, priorHash: '0'.repeat(64) }), /EVENT_INVALID/);
+    assert.throws(() => replay({ ...event, sequence: sequence + 2 }), /BINDING_CONFLICT/);
+    for (const change of [{ projectId: 'foreign' }, { receiptDigest: '0'.repeat(64) }, { outcome: 'FAILED' },
+      { planDigest: '1'.repeat(64) }, { approvedScopeDigest: '2'.repeat(64) }, { trustedProofEligible: true }]) {
+      assert.throws(() => replay({ ...event, payload: { record: { ...record, review: { ...review, ...change } } } }),
+        /COMPLETION_/);
+    }
+    const reject = { ...record, choice: { ...choice, decision: 'REJECT', reason: 'Correct empty input' } };
+    assert.equal(replay({ ...event, payload: { record: reject } }).completionHistory[0].choice.reason, 'Correct empty input');
+    await assert.rejects(f.repository.transact(binding, () => command), /AUTHORIZATION_PROTECTED_LEDGER_REQUIRED/);
+  }
+  assert.equal((await f.lifecycle.read()).head, head);
+});

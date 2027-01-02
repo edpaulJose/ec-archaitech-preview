@@ -24,3 +24,7 @@ represent at most one active execution, but M03 must enforce atomic ownership.
 
 Completed, rejected, and cancelled task revisions are terminal. Further work
 requires a new immutable revision.
+
+## Restricted execution qualification
+
+Ordinary use requires no worker. The restricted preflight is a policy check only. Before any future activation an independent operator must measure the runtime and deny host and peer access, unapproved writes, credential exposure, network and engine sockets. Test resource exhaustion, descendant cleanup, cancellation, expired authority and worker loss. The model transport must have an independently controlled credential boundary, bounded protocol and cost ceiling. Missing or stale measurements fail closed. Preserve uncertain operations for reconciliation without replaying commands.

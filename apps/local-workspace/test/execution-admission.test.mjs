@@ -24,7 +24,7 @@ function request(overrides = {}) {
 function snapshot() {
   const plan = { schema: 'PLAN-V1', projectId, projectIdentityDigest, canonicalRepositoryRoot: repositoryRoot,
     planId: 'plan-1', planRevision: 1, planDigest, planStatus: 'proposed', repositoryBaseline: 'c'.repeat(40),
-    tasks: [{ id: 'task-1', dependencies: [] }], authorizedImplementationScope: scope,
+    tasks: [{ id: 'task-1', dependencies: [] }], authorizedImplementationScope: structuredClone(scope),
     verificationRequirements: ['pnpm test'], explicitExclusions: [] };
   return {
     expectedProjectIdentityDigest: projectIdentityDigest, expectedRepositoryIdentity: repositoryIdentity,
@@ -210,4 +210,99 @@ test('rejects caller-supplied authority fields and unavailable authoritative sta
   const unavailable = await evaluateExecutionAdmission({ request: request(), resolveAuthoritativeState: async () => { throw new Error('fixture failure'); }, now: () => new Date(time) });
   assert.equal(unavailable.decision, 'REJECTED');
   assert.deepEqual(unavailable.reasonCodes, ['AUTHORITATIVE_STATE_UNAVAILABLE']);
+});
+
+test('in-place changes to the same resolver object cannot hide state drift', async () => {
+  const state = snapshot();
+  let n = 0;
+  const result = await evaluateExecutionAdmission({ request: request(), now: () => new Date(time),
+    resolveAuthoritativeState() {
+      if (n++) state.revisions.authorization++;
+      return state;
+    } });
+  assert.deepEqual(result.reasonCodes, ['ADMISSION_STATE_CHANGED_DURING_EVALUATION']);
+});
+
+test('rejects missing expiry, substituted grant ID and a policy not matching its digest', async () => {
+  const data = snapshot();
+  data.grant = { grantId: 'foreign', status: 'ISSUED', projectId,
+    projectIdentityDigest, planId: 'plan-1', planRevision: 1, planDigest, taskId: 'task-1',
+    providerId: 'codex', workspaceId: 'workspace-1', sandboxQualificationId: 'sandbox-qual-1' };
+  data.workspace.policy = { ...policy, extraMounts: ['/'] };
+  const result = await evaluate(data, request({ grantId: 'grant-1' }));
+  for (const reason of ['GRANT_BINDING_MISMATCH', 'GRANT_EXPIRED', 'SANDBOX_POLICY_MISMATCH'])
+    assert(result.reasonCodes.includes(reason));
+  assert.equal(result.providerDispatch, 'disabled');
+});
+
+test('controlled preflight requires distinct implementation authority and signed current containment on an unchanged lease', async () => {
+  const { generateKeyPairSync, sign } = await import('node:crypto');
+  const { inspectControlledExecution } = await import('../src/execution-admission.mjs');
+  const { requiredIsolationProbes } = await import('../src/execution-broker.mjs');
+  const { publicKey, privateKey } = generateKeyPairSync('ed25519');
+  const state = snapshot();
+  const hash = authorizationDigest;
+  const wanted = request({ grantId: 'grant-1' });
+  Object.assign(state.human, { assurance: 'GITHUB_OAUTH_USER', sessionExpiresAt: future, principalId: 'github:101' });
+  state.project.rootInstanceId = 'root';
+  state.executionRequestDigest = hash('request');
+  state.runtime = { runtimeDigest: hash('runtime'), imageDigest: hash('image'),
+    launcherDigest: hash('launcher'), brokerDigest: hash('broker') };
+  Object.assign(state.workspace, { workspaceRoot: '/tmp/disposable', rootInstanceId: 'scratch',
+    identityDigest: hash('workspace'), snapshotDigest: hash('snapshot') });
+  const intent = {
+    grantId: wanted.grantId, maxUses: 1, project: { projectId, projectIdentityDigest },
+    approver: { principalId: state.human.principalId },
+    repository: { repositoryIdentity, canonicalRoot: repositoryRoot, rootInstanceId: 'root',
+      baselineHead: state.sourceRevision, sourceSnapshotDigest: state.workspace.snapshotDigest },
+    plan: { planId: wanted.planId, revision: 1, planDigest, approvalEventId: state.approval.eventId,
+      approvedScopeDigest: state.approval.scopeDigest },
+    provider: { providerId: 'codex', qualificationId: state.providerQualification.qualificationId,
+      qualificationDigest: hash(state.providerQualification), executableSha256: state.providerObservation.executableSha256,
+      version: state.providerObservation.version, platformProfileDigest: state.runtime.runtimeDigest },
+    request: { taskId: wanted.taskId, scheduleId: wanted.scheduleId, requestId: 'request-1',
+      requestDigest: state.executionRequestDigest, workflowId: 'workflow', taskIdentityDigest: hash('task'),
+      taskSpecDigest: hash(state.plan.tasks[0]) },
+    workspace: { workspaceId: wanted.workspaceId, policyDigest, workspaceIdentityDigest: state.workspace.identityDigest,
+      rootInstanceId: 'scratch', canonicalRoot: state.workspace.workspaceRoot, cleanupReceiptId: 'cleanup' },
+    filesystem: { readPaths: ['src/a.mjs'], writePaths: ['src/a.mjs'], excludedPaths: ['private'],
+      runtimeReadProfileDigest: hash('read') },
+    operations: { allowedCommands: [], promptDigest: hash('instructions') },
+    network: { toolMode: 'DENY', toolAllowlist: [], transportProfileDigest: state.runtime.brokerDigest,
+      modelAllowlist: [{ scheme: 'https', host: 'example.invalid', port: 443 }] },
+    limits: { wallMs: 500, cpuMs: 200, memoryBytes: 1024, maxProcesses: 1,
+      maxOutputBytes: 50, maxWriteBytes: 10, maxProviderCostMinor: 1, costCurrency: 'USD' },
+    expiresAt: future,
+  };
+  state.approvedCommandsDigest = hash(intent.operations.allowedCommands);
+  state.approvedFilesystemDigest = hash(intent.filesystem);
+  state.approvedLimitsDigest = hash(intent.limits);
+  state.taskIdentityDigest = hash('task');
+  state.approvedPromptDigest = hash('instructions');
+  state.grant = { grantId: wanted.grantId, status: 'ISSUED', expiresAt: future, projectId,
+    projectIdentityDigest, planId: 'plan-1', planRevision: 1, planDigest, taskId: 'task-1', membershipSequence: 2,
+    providerId: 'codex', workspaceId: 'workspace-1', sandboxQualificationId: 'sandbox-qual-1', intent, intentDigest: hash(intent) };
+  const run = (during = () => {}) => inspectControlledExecution({ request: wanted, now: () => new Date(time),
+    resolveAuthoritativeState: () => state, publicKey, measure(binding) {
+      during();
+      const report = { schema: 'EC-ARCHAITECT-CONTROLLED-ISOLATION-V1', binding, observedAt: Date.parse(time),
+        expiresAt: Date.parse(future), probes: Object.fromEntries(requiredIsolationProbes.map(k =>
+          [k, { outcome: 'PASS', receiptDigest: hash(k) }])) };
+      return { report, signature: sign(null, Buffer.from(hash(report), 'hex'), privateKey) };
+    } });
+  assert.equal((await run()).status, 'AUTHORITY_MISMATCH');
+  state.implementation = { active: true, membershipSequence: 2, eventId: 'implementation-1', intentDigest: hash(intent),
+    leaseId: wanted.leaseId, ownerId: state.human.identityDigest, expiresAt: future };
+  const result = await run();
+  assert.equal(result.status, 'PREFLIGHT_ONLY');
+  assert.equal(result.dispatchGate, 'CLOSED');
+  assert.equal(result.executionAuthorization, 'not-granted');
+  for (const key of ['approvedCommandsDigest', 'approvedLimitsDigest', 'taskIdentityDigest', 'approvedPromptDigest', 'approvedFilesystemDigest']) {
+    const original = state[key];
+    state[key] = hash('substitute');
+    assert.equal((await run()).status, 'AUTHORITY_MISMATCH');
+    state[key] = original;
+  }
+  assert.equal((await run(() => { state.human.membership.active = false; })).status, 'ADMISSION_CHANGED');
+  assert.equal(state.grant.status, 'ISSUED');
 });

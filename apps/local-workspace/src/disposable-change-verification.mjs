@@ -161,3 +161,40 @@ export async function verifyDisposableChanges({ receipt, approvedWritePaths = []
     status: outsideScope.length || changedSymlink ? 'REJECTED' : 'CURRENT',
     independentlyObserved: true });
 }
+
+// Protected manifests are inventories of regular files only. Compare full modes
+// (including non-executable permission changes), independent of Git's index.
+export function compareSealedFiles(before, after, scope) {
+  const manifest = files => {
+    if (!Array.isArray(files) || files.length > 50000) deny('SEALED_FILES_INVALID');
+    const entries = new Map();
+    for (const entry of files) {
+      if (!entry || !safeRelative(entry.path) || /[\x00-\x1f\x7f]/.test(entry.path) ||
+          entry.path.normalize('NFC') !== entry.path || entry.path.split('/').some(name => name.toLowerCase() === '.git') ||
+          entries.has(entry.path) || Object.keys(entry).sort().join(',') !== 'mode,path,sha256' ||
+          !Number.isInteger(entry.mode) || entry.mode < 0 || entry.mode > 0o777 ||
+          typeof entry.sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(entry.sha256)) deny('SEALED_FILES_INVALID');
+      entries.set(entry.path, entry);
+    }
+    for (const name of entries.keys()) {
+      let parent = path.posix.dirname(name);
+      while (parent !== '.') {
+        if (entries.has(parent)) deny('SEALED_FILES_INVALID');
+        parent = path.posix.dirname(parent);
+      }
+    }
+    return entries;
+  };
+  const initial = manifest(before), final = manifest(after);
+  if (!Array.isArray(scope) || !scope.length || !scope.every(safeRelative) ||
+      new Set(scope).size !== scope.length) deny('SEALED_SCOPE_INVALID');
+  const authorized = new Set(scope);
+  const changes = [];
+  for (const name of [...new Set([...initial.keys(), ...final.keys()])].sort()) {
+    const from = initial.get(name), to = final.get(name);
+    if (from && to && from.mode === to.mode && from.sha256 === to.sha256) continue;
+    if (!authorized.has(name)) deny('SEALED_CHANGE_OUTSIDE_SCOPE');
+    changes.push({ path: name, before: from ?? null, after: to ?? null });
+  }
+  return changes;
+}

@@ -434,3 +434,28 @@ test('agent proposal attribution can persist without modifying immutable evidenc
   assert.equal(result.discovery.sessions[0].status,'REQUIREMENTS_REVIEW');assert.equal(result.discovery.sessions[0].requirementsDigest,result.registry.integrityDigest);
   assert.equal((await f.requirements.reviseWithDiscovery(input)).idempotent,true);
 });
+
+test('direct correction cannot use a feedback digest without a registered project and authoritative review', async t => {
+  const { DeliveryFeedbackStore } = await import('../src/delivery-feedback-contracts.mjs');
+  const f = await localConfirmationFixture(t);
+  const { registry, discovery } = await f.requirements.confirmLocalWithDiscovery(f.confirm);
+  const requestId = crypto.randomUUID();
+  const input = { requestId, profileDigest: 'a'.repeat(64), reviewDigest: 'b'.repeat(64),
+    requirementId: 'REQ-F', observedBehavior: 'Blank greeting', expectedBehavior: 'Reject blanks' };
+  const { record: feedback } = await new DeliveryFeedbackStore(f.data, f.identity).recordReviewFeedback(input,
+    'local', async () => ({ projectId: f.identity.projectId, taskId: 't1', requirementIds: ['REQ-F'],
+      planId: 'p1', planRevision: 1, planDigest: 'd'.repeat(64), decision: 'APPROVED', attempts: [],
+      profileDigest: input.profileDigest, reviewDigest: input.reviewDigest, feedbackEligible: true }));
+  const { record, session } = await f.discovery.begin({ expectedRevision: discovery.revision, feedbackId: requestId,
+    intent: 'improve', objective: input.expectedBehavior, questions: [], investigation: discovery.sessions[0].investigation });
+  const proposal = { expectedRevision: registry.revision, expectedDigest: registry.integrityDigest,
+    expectedDiscoveryRevision: record.revision, expectedDiscoveryDigest: record.integrityDigest,
+    correctionDigest: feedback.feedbackDigest, sessionId: session.sessionId,
+    requirements: registry.requirements.map(item => ({ ...item, status: 'proposed',
+      sourceReferences: [...item.sourceReferences, 'feedback:' + requestId + ':' + feedback.feedbackDigest] })) };
+  await assert.rejects(f.requirements.reviseWithDiscovery({ ...proposal, correctionDigest: '0'.repeat(64) }),
+    /REQUIREMENTS_SESSION_INVALID/);
+  await assert.rejects(f.requirements.reviseWithDiscovery(proposal), /PROJECT_STATE_STALE/);
+  assert.deepEqual(await f.requirements.read(), registry);
+  assert.deepEqual(await f.discovery.read(), record);
+});

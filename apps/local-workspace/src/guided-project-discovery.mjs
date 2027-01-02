@@ -1,3 +1,4 @@
+import { DeliveryFeedbackStore, correctionSource } from './delivery-feedback-contracts.mjs';
 import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -32,19 +33,36 @@ function question(id, text, dimension) { return { questionId: `Q-${digest({ id, 
 export function buildAdaptiveDiscoveryQuestions(objective) {
   const text = String(objective ?? '').trim();
   if (!text) throw new GuidedDiscoveryError('DISCOVERY_OBJECTIVE_REQUIRED');
+  const notification = /\b(notifications?|notify|alerts?|in[- ]app inbox|inbox messages?)\b/i.test(text);
   const lower = text.toLowerCase();
   const questions = [];
-  const complex = /\b(authentication|authorization|roles?|permissions?|payment|billing|integration|third.party|migration|import|export|notifications?|retention|privacy|multi.?tenant|real.?time|sync|external api|webhook|data model)\b/i.test(text);
+  const complex = notification || /\b(authentication|authorization|roles?|permissions?|payment|billing|integration|third.party|migration|import|export|notifications?|retention|privacy|multi.?tenant|real.?time|sync|external api|webhook|data model)\b/i.test(text);
   const vague = /\b(improve|better|modernize|clean up|fix it|make it work|optimi[sz]e)\b/i.test(text) || text.split(/\s+/).length < 6;
   if (vague) questions.push(question('outcome', 'What should a user be able to do when this change is complete?', 'behavior'));
   if (complex && /\b(authentication|authorization|roles?|permissions?|multi.?tenant)\b/i.test(lower)) questions.push(question('access', 'Who should be able to use this, and what should each role be allowed to see or change?', 'security'));
-  if (complex && /\b(payment|billing|integration|third.party|migration|import|export|notifications?|retention|privacy|sync|webhook|data model)\b/i.test(lower)) questions.push(question('data-integration', 'Which data or external systems are in scope, and are there retention, privacy, or failure-handling constraints?', 'data-and-integrations'));
-  if (complex) questions.push(question('edge-cases', 'Which edge case or failure should the acceptance tests cover first?', 'acceptance'));
+  if (complex && (notification || /\b(payment|billing|integration|third.party|migration|import|export|notifications?|retention|privacy|sync|webhook|data model)\b/i.test(lower))) questions.push(question('data-integration', 'Which data or external systems are in scope, and are there retention, privacy, or failure-handling constraints?', 'data-and-integrations'));
+  if (complex) questions.push(question('edge-cases', notification && !/\b(dedup\w*|duplicates?|replay\w*|idempoten\w*)\b/i.test(text)
+    ? 'How should repeated events be identified, and when should a second alert be suppressed?' : 'Which edge case or failure should the acceptance tests cover first?', 'acceptance'));
   if (!questions.length && /\b(search|filter|export|import|notification|report|dashboard|upload|delete|archive)\b/i.test(lower)) questions.push(question('expected-behavior', 'What result should the user see after this action, including any important edge case?', 'behavior'));
-  if (/\bnotifications?\b/i.test(text)) questions.push(question('notification-delivery', 'What event should trigger a notification, who receives it, and which delivery channel is in scope?', 'notification-behavior'));
+  if (notification && !(/\b(recipient|buyer|customer|user|member)s?\b/i.test(text) && /\b(in[- ]app|email|sms)\b/i.test(text) && /\b(when|on|after)\b/i.test(text))) questions.push(question('notification-delivery', 'What event should trigger a notification, who receives it, and which delivery channel is in scope?', 'notification-behavior'));
   if (/\b(trim|whitespace|blank|validat(?:e|ion)|invalid input)\b/i.test(text)) questions.push(question('input-errors', 'Which valid and invalid inputs matter, and what existing error behavior must be preserved or explicitly decided?', 'input-validation'));
   if ((complex || /\b(trim|whitespace|blank|validat(?:e|ion))\b/i.test(text)) && !questions.some(item => item.dimension === 'verification')) questions.push(question('verification', 'What observable results and existing verification commands should establish success? Do not report checks as passed before they run.', 'verification'));
   return questions;
+}
+
+export function correctionCriteria(prior, session) {
+  const seen = new Set();
+  const additions = [session.objective, ...session.questions.filter(q => q.resolution === 'answered').map(q => q.response)];
+  const clean = text => text.split(/\n(?:Observed:|Follow up on feedback )/i)[0].trim();
+  const acceptanceCriteria = [...prior.acceptanceCriteria, ...additions.map(clean)].filter(line => {
+    const key = line.toLowerCase().replace(/[.\s]+$/, '');
+    if (!key || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+  const target = clean(session.objective);
+  if (!target) throw new GuidedDiscoveryError('DISCOVERY_OBJECTIVE_REQUIRED');
+  return { text: prior.text.includes(target) ? prior.text : prior.text + '\n' + target, acceptanceCriteria };
 }
 
 export function summarizeRepositoryInvestigation({ projectIdentity, project, scan, scanAt, context }) {
@@ -137,16 +155,23 @@ export class GuidedProjectDiscoveryStore {
     } finally { await release(); }
   }
   async withLock(callback) { const release = await this.#lock(); try { return await callback(); } finally { await release(); } }
-  async begin({ intent = 'continue', objective, investigation, questions, expectedRevision }) {
+  async begin({ intent = 'continue', objective, investigation, questions, expectedRevision, feedbackId }) {
     const text = String(objective ?? '').trim();
     if (!text || text.length > 4000) throw new GuidedDiscoveryError('DISCOVERY_OBJECTIVE_REQUIRED');
     if (!['new', 'continue', 'improve'].includes(intent)) throw new GuidedDiscoveryError('DISCOVERY_INTENT_INVALID');
     if (investigation?.projectId !== this.binding.projectId || investigation?.projectIdentityDigest !== this.binding.projectIdentityDigest || investigation?.canonicalRepositoryRoot !== this.binding.canonicalRepositoryRoot || !investigation?.scanIdentity || !Array.isArray(questions)) throw new GuidedDiscoveryError('DISCOVERY_INVESTIGATION_INVALID');
     const current = await this.read();
-    const existing = current.sessions.findLast(item => item.objective === text && item.scanIdentity.scanIdentity === investigation.scanIdentity);
+    let correction;
+    if (feedbackId !== undefined) {
+      if (intent !== 'improve' || typeof feedbackId !== 'string') throw new GuidedDiscoveryError('DISCOVERY_SESSION_INVALID');
+      const history = await new DeliveryFeedbackStore(this.dataDirectory, this.binding).read();
+      try { correction = correctionSource(history, feedbackId); }
+      catch { throw new GuidedDiscoveryError('DISCOVERY_SESSION_INVALID'); }
+    }
+    const existing = current.sessions.findLast(item => item.correction?.requestId === feedbackId && item.objective === text && item.scanIdentity.scanIdentity === investigation.scanIdentity);
     if (existing) return { record: current, session: existing, idempotent: true };
     const record = await this.#mutate(expectedRevision, (previous, at) => {
-      const session = { sessionId: crypto.randomUUID(), projectId: this.binding.projectId, projectIdentityDigest: this.binding.projectIdentityDigest, canonicalRepositoryRoot: this.binding.canonicalRepositoryRoot, intent, objective: text, objectiveDigest: sha256(text), scanIdentity: { scanAt: investigation.scanAt, scanIdentity: investigation.scanIdentity }, investigation, questions: questions.map(item => ({ ...item })), responses: [], requirementIds: [], requirementsRevision: null, confirmedAt: null, status: questions.length ? 'QUESTIONING' : 'REQUIREMENTS_REVIEW', assumptions: [], risks: [], createdAt: at, updatedAt: at };
+      const session = { ...(correction ? { correction } : {}), sessionId: crypto.randomUUID(), projectId: this.binding.projectId, projectIdentityDigest: this.binding.projectIdentityDigest, canonicalRepositoryRoot: this.binding.canonicalRepositoryRoot, intent, objective: text, objectiveDigest: sha256(text), scanIdentity: { scanAt: investigation.scanAt, scanIdentity: investigation.scanIdentity }, investigation, questions: questions.map(item => ({ ...item })), responses: [], requirementIds: [], requirementsRevision: null, confirmedAt: null, status: questions.length ? 'QUESTIONING' : 'REQUIREMENTS_REVIEW', assumptions: [], risks: [], createdAt: at, updatedAt: at };
       return { ...previous, sessions: [...previous.sessions, session] };
     });
     return { record, session: record.sessions.at(-1), idempotent: false };

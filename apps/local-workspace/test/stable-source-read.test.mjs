@@ -64,3 +64,12 @@ test('processes bounded batches deterministically and exposes incomplete results
   const limited = await readStableBatch({ ...f, readRequestId: 'limited-batch', maxTotalBytes: 2 }); assert.equal(limited.complete, false); assert.ok(limited.rejectedFiles > 0); assert.equal(limited.totalBytesRead, 2);
   const controller = new AbortController(); controller.abort(); const cancelled = await readStableBatch({ ...f, readRequestId: 'cancelled', signal: controller.signal }); assert.equal(cancelled.complete, false); assert.ok(cancelled.failedReads > 0);
 });
+
+test('a hard link introduced after discovery no longer supplies source evidence', async t => {
+  const f = await fixture(t, { 'src/index.ts': 'example' });
+  await fs.link(path.join(f.root, 'src/index.ts'), path.join(f.root, 'alias.ts'));
+  const result = await readStableSource({ ...f, entryPath: 'src/index.ts' });
+  assert.equal(result.status, 'REJECTED');
+  assert.equal(result.bytes, null);
+  assert.equal(result.contentSha256, null);
+});

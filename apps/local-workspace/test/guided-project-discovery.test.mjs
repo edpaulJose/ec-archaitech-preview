@@ -132,3 +132,46 @@ test('notification and validation discovery asks focused decisions without inven
   const input=buildAdaptiveDiscoveryQuestions('Trim whitespace and reject blank input names');assert(input.some(q=>q.dimension==='input-validation'));
   assert(!input.some(q=>q.text.includes('Name must not be empty')));
 });
+
+test('improvement discovery persists project-specific feedback provenance and rejects substituted links', async t => {
+  const f = await fixture(t);
+  const { DeliveryFeedbackStore } = await import('../src/delivery-feedback-contracts.mjs');
+  const feedback = new DeliveryFeedbackStore(f.data, f.identity);
+  const requestId = crypto.randomUUID();
+  const input = { requestId, profileDigest: 'a'.repeat(64), reviewDigest: 'b'.repeat(64), requirementId: 'r1',
+    classification: 'CLARIFICATION', observedBehavior: 'Label unclear', expectedBehavior: 'Label states unit' };
+  const saved = await feedback.recordReviewFeedback(input, 'local', async () => ({
+    projectId: f.project.id, requirementIds: ['r1'], taskId: 'task', planId: 'plan', planRevision: 1,
+    planDigest: 'c'.repeat(64), attempts: [], decision: 'APPROVED', feedbackEligible: true,
+    profileDigest: input.profileDigest, reviewDigest: input.reviewDigest }));
+  const store = new GuidedProjectDiscoveryStore(f.data, f.identity);
+  const args = { intent: 'improve', objective: 'Clarify units', investigation: f.investigation,
+    questions: [], expectedRevision: 0, feedbackId: requestId };
+  await assert.rejects(store.begin({ ...args, feedbackId: crypto.randomUUID() }), /DISCOVERY_SESSION_INVALID/);
+  await assert.rejects(store.begin({ ...args, intent: 'new' }), /DISCOVERY_SESSION_INVALID/);
+  const started = await store.begin(args);
+  assert.equal(started.session.correction.feedbackDigest, saved.record.feedbackDigest);
+  assert.equal((await store.begin(args)).idempotent, true);
+  const reopened = await new GuidedProjectDiscoveryStore(f.data, f.identity).read();
+  assert.deepEqual(reopened.sessions[0].correction, started.session.correction);
+  assert.equal(reopened.sessions[0].status, 'REQUIREMENTS_REVIEW');
+});
+
+test('clarification covers equivalent event language without treating unrelated reports as alerts', () => {
+  const dimensions = text => buildAdaptiveDiscoveryQuestions(text).map(q => q.dimension);
+  const targets = ['Show notifications for order status changes', 'Show an in-app inbox for order status changes',
+    'Display alerts for inventory arriving at warehouses', 'Notify subscribers about each new invoice'];
+  for (const text of targets) assert.deepEqual(dimensions(text), dimensions(targets[0]));
+  assert(!dimensions('Notify the buyer in-app when an order ships').includes('notification-behavior'));
+  assert(!dimensions('Export a monthly report of settled invoices').includes('notification-behavior'));
+  assert(dimensions('Reject invalid input on the transfer form').includes('input-validation'));
+});
+
+test('correction criteria preserve prior criteria without leaking provenance or repeating evidence', async () => {
+  const { correctionCriteria } = await import('../src/guided-project-discovery.mjs');
+  const changed = correctionCriteria({ text: 'Show an alert.', acceptanceCriteria: ['One per event.'] },
+    { objective: 'Show the unread count.\nObserved: incorrect count\nFollow up on feedback private-id',
+      questions: [{ resolution: 'answered', response: 'One per event' }, { resolution: 'deferred', response: 'Q' }] });
+  assert.deepEqual(changed.acceptanceCriteria, ['One per event.', 'Show the unread count.']);
+  assert.equal(changed.text, 'Show an alert.\nShow the unread count.');
+});

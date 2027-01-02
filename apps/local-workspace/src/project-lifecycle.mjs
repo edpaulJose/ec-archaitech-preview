@@ -160,3 +160,52 @@ export class ProjectLifecycleStore {
 }
 
 export const lifecycleDigest = recordDigest;
+
+// A user report describes what someone tried. It cannot clear an independent
+// verification gate or convert a historical DELIVERED state into acceptance.
+export function recoveryAction(code) {
+  return ({
+    PROJECT_NOT_FOUND: 'Register this repository with ec-archaitech init.',
+    TASK_CONTEXT_REPOSITORY_STALE: 'Run ec-archaitech projects refresh, then reopen the review.',
+    PROJECT_STATE_STALE: 'Refresh repository understanding and review the changed source.',
+    TASK_CONTEXT_DISCOVERY_STALE: 'Review the objective and answers against the updated repository.',
+    TASK_CONTEXT_REQUIREMENTS_STALE: 'Compare the changed requirements with the confirmed revision.',
+    TASK_CONTEXT_ARCHITECTURE_STALE: 'Review architecture alternatives against the latest source and requirements.',
+    TASK_CONTEXT_PLANNING_STALE: 'Review the plan against current requirements and architecture. Revise affected tasks before requesting a new approval.',
+    TASK_CONTEXT_PLAN_SUBSTITUTION: 'Select the latest plan and check its approval. An earlier approval cannot authorize a replacement.',
+    TASK_CONTEXT_PLAN_REQUIRED: 'Prepare a plan from confirmed requirements.',
+    TASK_CONTEXT_APPROVAL_REQUIRED: 'Ask the owner to review the proposed plan.',
+    ACCEPTANCE_BLOCKED: 'Qualified evidence and a separate owner decision are required for acceptance.'
+  })[code];
+}
+
+export function deliveryReviewState({ attempts, requiredCommands, criterionChecks, evidence, decision, feedbackEligible }) {
+  const latest = attempts.filter(item => item.startOrder === 'LATEST');
+  const attempt = latest.length === 1 ? latest[0] : null;
+  const checks = requiredCommands.map(command => {
+    const matches = attempt?.commands.filter(item => item.requested === command) ?? [];
+    let outcome = 'INCONCLUSIVE';
+    if (evidence === 'CONFLICT' || attempt?.snapshot === 'CONFLICT') outcome = 'CONFLICT';
+    else if (!attempt) outcome = attempts.length ? 'INCONCLUSIVE' : 'MISSING';
+    else if (attempt.snapshot !== 'MATCHED') outcome = attempt.snapshot === 'STALE' ? 'STALE' : 'INCONCLUSIVE';
+    else if (!matches.length) outcome = 'MISSING';
+    else if (!command.includes('[private') && matches.length === 1 && Number.isInteger(matches[0].exitCode)) {
+      if (matches[0].exitCode > 0) outcome = 'FAILED';
+      else if (matches[0].exitCode === 0 && attempt.outcome === 'PASSED' && attempt.scope === 'WITHIN_SCOPE')
+        outcome = 'PASSED';
+    }
+    return { command, outcome };
+  });
+  const reasons = [];
+  if (decision !== 'APPROVED' || !feedbackEligible) reasons.push('Review the current approved plan and its requirements.');
+  if (evidence === 'CONFLICT') reasons.push('Resolve the conflicting verification records.');
+  if (attempt?.scope === 'OUT_OF_SCOPE') reasons.push('Review unexpected changes against the approved file scope.');
+  if (checks.some(check => check.outcome === 'FAILED')) reasons.push('Correct the failing check and run it again.');
+  if (checks.some(check => check.outcome === 'STALE')) reasons.push('Refresh the source and repeat verification.');
+  if (!checks.length || checks.some(check => ['INCONCLUSIVE', 'MISSING'].includes(check.outcome)))
+    reasons.push('Obtain an independent check against the current source.');
+  if (!criterionChecks.length || criterionChecks.some(check => check.outcome !== 'VERIFIED'))
+    reasons.push('Individual criteria still need independent evidence.');
+  return { checks, reasons, authority: 'REVIEW_ONLY', acceptance: 'BLOCKED',
+    nextAction: reasons[0] ?? recoveryAction('ACCEPTANCE_BLOCKED') };
+}

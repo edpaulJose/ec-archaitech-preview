@@ -103,6 +103,14 @@ export function parseGrantIntent(input) {
     network: { ...input.network, modelAllowlist }, operations: { ...input.operations, allowedCommands } };
 }
 
+// Project a bound SA-01 record back onto its original review fields so
+// issuance and preflight share the same strict path, limit and network policy.
+export function parseBoundGrantIntent(intent) {
+  const input = Object.fromEntries(GRANT_INTENT_FIELDS.map(field => [field, intent?.[field]]));
+  input.plan = { planId: intent?.plan?.planId, revision: intent?.plan?.revision, planDigest: intent?.plan?.planDigest };
+  return parseGrantIntent(input);
+}
+
 export function bindGrantIntent({ candidate, binding, current, plan, approver, grantId, confirmationId }) {
   const { repository, request } = candidate;
   if (repository.repositoryIdentity !== binding.repositoryIdentity || repository.canonicalRoot !== binding.repositoryRoot) {

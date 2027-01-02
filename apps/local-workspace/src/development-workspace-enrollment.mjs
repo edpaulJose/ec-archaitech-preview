@@ -46,7 +46,7 @@ export function normalizeGitHubOrigin(value) {
 
 async function openedFileDigest(file, stat) {
   if (stat.size > MAX_FILE_BYTES) fail('WORKSPACE_INVENTORY_LIMIT');
-  const handle = await fs.open(file, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
+  const handle = await fs.open(file, constants.O_RDONLY | constants.O_NONBLOCK | (constants.O_NOFOLLOW ?? 0));
   try {
     const opened = await handle.stat();
     if (!opened.isFile() || opened.nlink !== 1 || opened.dev !== stat.dev || opened.ino !== stat.ino || opened.size !== stat.size ||
@@ -61,7 +61,9 @@ async function openedFileDigest(file, stat) {
       position += bytesRead;
     }
     const after = await handle.stat();
-    if (after.size !== opened.size || after.mtimeMs !== opened.mtimeMs || after.ctimeMs !== opened.ctimeMs) fail('WORKSPACE_INVENTORY_STALE');
+    const linked = await fs.lstat(file);
+    if (linked.dev !== opened.dev || linked.ino !== opened.ino || linked.nlink !== 1 ||
+        after.nlink !== 1 || after.size !== opened.size || after.mtimeMs !== opened.mtimeMs || after.ctimeMs !== opened.ctimeMs) fail('WORKSPACE_INVENTORY_STALE');
     return hash.digest('hex');
   } finally { await handle.close(); }
 }
@@ -127,9 +129,17 @@ export async function captureDevelopmentWorkspaceSnapshot({ workspacePath, publi
     branch: (await git(workspace, 'symbolic-ref', '--quiet', '--short', 'HEAD').catch(() => 'DETACHED')),
     baselineCommit: await git(canonicalRoot, 'rev-parse', 'HEAD') });
   const firstGit = await readGit();
+  const rootStat = await fs.lstat(workspace);
   const first = await inventoryPass(workspace);
   const second = await inventoryPass(workspace);
   const lastGit = await readGit();
+  const lastStat = await fs.lstat(workspace);
+  if (rootStat.dev !== lastStat.dev || rootStat.ino !== lastStat.ino ||
+      await fs.realpath(workspace) !== workspace ||
+      common !== await fs.realpath(path.resolve(workspace, await git(workspace, 'rev-parse', '--git-common-dir'))) ||
+      common !== await fs.realpath(path.resolve(canonicalRoot, await git(canonicalRoot, 'rev-parse', '--git-common-dir'))) ||
+      origin !== normalizeGitHubOrigin(await git(workspace, 'remote', 'get-url', 'origin')) ||
+      origin !== normalizeGitHubOrigin(await git(canonicalRoot, 'remote', 'get-url', 'origin'))) fail('WORKSPACE_REPOSITORY_CONFLICT');
   if (JSON.stringify(first) !== JSON.stringify(second) || JSON.stringify(firstGit) !== JSON.stringify(lastGit)) fail('WORKSPACE_INVENTORY_STALE');
   return Object.freeze({ workspaceRealpath: workspace, gitCommonDirectory: common, origin,
     baselineCommit: firstGit.baselineCommit, currentCommit: firstGit.head,

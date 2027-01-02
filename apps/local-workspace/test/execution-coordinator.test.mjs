@@ -37,3 +37,21 @@ test('historical independently-observed labels and untrusted reports remain unqu
   assert(assessment.every(item => !item.trusted && item.verificationStatus === 'UNVERIFIED' && item.runtimeAuthority === 'NONE'));
   assert.deepEqual(record, before);
 });
+
+test('concurrent intent publication is exclusive and a conflicting repeat cannot replace it', async t => {
+  const f = await fixture(t);
+  const workspaces = new DisposableExecutionWorkspaceStore(f.data, f.identity);
+  const workspace = await workspaces.create({ policy: createWorkspacePolicy({ projectIdentity: f.identity }) });
+  const record = createExecutionRequest({ projectIdentity: f.identity, workflowId: 'demo', taskId: 'task',
+    planDigest: 'a'.repeat(64), workspace, approvedFileScope: ['a.ts'] });
+  const store = new ExecutionCoordinatorStore(f.data, f.identity);
+  const results = await Promise.all(Array.from({ length: 6 }, () => store.create(record)));
+  assert.equal(results.filter(x => !x.duplicate).length, 1);
+  const altered = { ...record, taskId: 'other' };
+  delete altered.integrityDigest;
+  const { authorizationDigest } = await import('../src/authorization/authorization-repository.mjs');
+  altered.integrityDigest = authorizationDigest(altered);
+  await assert.rejects(store.create(altered), /REQUEST_CONFLICT/);
+  await assert.rejects(store.get('../sibling'), /INPUT_INVALID/);
+  assert.deepEqual(await new ExecutionCoordinatorStore(f.data, f.identity).get(record.requestId), record);
+});

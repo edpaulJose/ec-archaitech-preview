@@ -165,13 +165,13 @@ test('planning tools are explicitly enabled and cannot expose human approval or 
   }
 });
 
-test('interactive planning uses confirmed evidence, exact human approval and dependency-aware scheduling', async t => {
+async function approvedPlanningFixture(t) {
   const { createWorkspaceServer } = await import('../src/server.mjs');
   const { execFile } = await import('node:child_process'); const { promisify } = await import('node:util'); const run = promisify(execFile);
   const { randomUUID } = await import('node:crypto');
   const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'ec-mcp-planning-'))), repo = path.join(root, 'repo'), data = path.join(root, 'data'); await fs.mkdir(repo);
   await fs.writeFile(path.join(repo, 'app.js'), 'export const notifications = [];\n');
-  await fs.writeFile(path.join(repo, 'package.json'), JSON.stringify({ scripts: { test: 'node --test' } }));
+  await fs.writeFile(path.join(repo, 'package.json'), JSON.stringify({ scripts: { test: 'node --test', build: 'node --version' } }));
   for (const args of [['init', '-q'], ['add', '.'], ['-c', 'user.name=Fixture', '-c', 'user.email=test@example.invalid', 'commit', '-qm', 'Fixture']]) await run('git', args, { cwd: repo });
   let server = createWorkspaceServer({ dataDirectory: data, assistantProvider: { configured: false, label: 'disabled' } }); await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   t.after(async () => { await new Promise(resolve => server.close(resolve)); await fs.rm(root, { recursive: true, force: true }); });
@@ -215,6 +215,7 @@ test('interactive planning uses confirmed evidence, exact human approval and dep
     { tasks: proposal.tasks.map(task => ({ ...task, dependencies: ['missing-task'] })) },
     { authorizedImplementationScope: { ...proposal.authorizedImplementationScope, files: ['../outside.js'] } },
     { authorizedImplementationScope: { ...proposal.authorizedImplementationScope, verificationCommands: ['invented-test-command'] } },
+    { tasks: proposal.tasks.map(task => ({ ...task, verificationRequirements: ['npm run build'] })) },
     { tasks: proposal.tasks.map(task => ({ ...task, role: 'OWNER' })) },
     { authorizedImplementationScope: { ...proposal.authorizedImplementationScope, tasks: ['invented'] } },
     { tasks: proposal.tasks.map(task => ({ ...task, requiredApproval: false })) },
@@ -246,6 +247,15 @@ test('interactive planning uses confirmed evidence, exact human approval and dep
     'content-type': 'application/json', origin: 'https://other.invalid' }, body: JSON.stringify(correction) });
   assert.equal(denied.status, 403);
   assert.equal((await post(feedbackUrl, correction, false)).code, 'FEEDBACK_REVIEW_STALE');
+  const restart = async () => {
+    await new Promise(resolve => server.close(resolve));
+    server = createWorkspaceServer({ dataDirectory: data, assistantProvider: { configured: false, label: 'disabled' } }); await new Promise(resolve => server.listen(0, '127.0.0.1', resolve)); origin = `http://127.0.0.1:${server.address().port}`;
+  };
+  return { data, project, prefix, repo, post, call, restart, exact, packet, sessionId, planId, first, revised, adr, refs, correction, randomUUID };
+}
+
+test('interactive planning uses confirmed evidence, exact human approval and dependency-aware scheduling', async t => {
+  const { repo, call, restart, exact, packet, sessionId, planId, first, revised, adr, refs, randomUUID } = await approvedPlanningFixture(t);
   const review = await call('task_reconciliation', exact);
   assert.equal(review.planDigest, packet.plan.digest);
   assert.equal(review.acceptance, 'BLOCKED');
@@ -263,22 +273,25 @@ test('interactive planning uses confirmed evidence, exact human approval and dep
   const waiting = await call('task_context', { taskId: 'implement' }); assert.equal(waiting.task.state, 'WAITING'); assert.equal(waiting.nextAction, 'WAIT_FOR_DEPENDENCIES');
   await call('task_context', { taskId: 'UNKNOWN' }, true);
   await call('task_context', { taskId: 'test', role: 'OWNER' }, true);
-  await call('task_context', { planId, planRevision: 1, planDigest: first.plan.planDigest }, true);
+  const superseded = await call('task_context', { planId, planRevision: 1, planDigest: first.plan.planDigest }, true);
+  assert.equal(superseded.backendCode, 'TASK_CONTEXT_PLAN_SUBSTITUTION');
+  assert.match(superseded.nextAction, /latest plan/);
   await call('task_context', { projectId: randomUUID() }, true);
   const readiness = await call('execution_readiness'); assert.equal(readiness.controlledExecution.status, 'BLOCKED'); assert.equal(readiness.developerControlled.status, 'READY');
   const before = await call('planning_state', { sessionId });
   assert.equal(before.schedule.schedule.leases.length, 0);
   assert.equal(before.schedule.status, 'CURRENT'); assert.deepEqual(before.schedule.readyTaskIds, ['test']);
   assert.equal(before.schedule.schedule.tasks.length, 3);
-  await new Promise(resolve => server.close(resolve));
-  server = createWorkspaceServer({ dataDirectory: data, assistantProvider: { configured: false, label: 'disabled' } }); await new Promise(resolve => server.listen(0, '127.0.0.1', resolve)); origin = `http://127.0.0.1:${server.address().port}`;
+  await restart();
   const recovered = await call('planning_state', { sessionId });
   assert.equal(recovered.schedule.schedule.scheduleId, before.schedule.schedule.scheduleId);
   assert.deepEqual(recovered.schedule.readyTaskIds, ['test']);
   assert.equal(recovered.plans.record.plans.at(-1).planDigest, revised.plan.planDigest);
   assert.deepEqual(await call('task_context'), packet);
   await call('architecture_propose', { ...adr, expectedRevision: 1, rationale: 'Revised recommendation with a different trade-off' });
-  await call('task_context', {}, true);
+  const staleContext = await call('task_context', {}, true);
+  assert.match(staleContext.backendCode, /^TASK_CONTEXT_(ARCHITECTURE|PLANNING)_STALE$/);
+  assert.match(staleContext.nextAction, /architecture/);
   const blockedReadiness = await call('execution_readiness'); assert.equal(blockedReadiness.developerControlled.status, 'BLOCKED');
   const changedArchitecture = await call('planning_state', { sessionId });
   assert.equal(changedArchitecture.plans.status, 'STALE');
@@ -286,8 +299,20 @@ test('interactive planning uses confirmed evidence, exact human approval and dep
   assert.equal(changedArchitecture.schedule.status, 'NOT_STARTED');
   await fs.writeFile(path.join(repo, 'app.js'), 'export const notifications = ["changed"];\n');
   await call('schedule_plan', { planId, planRevision: 2, planDigest: revised.plan.planDigest, expectedRegistryRevision: 2 }, true);
-  await call('task_context', {}, true); assert.equal((await call('execution_readiness')).reasonCodes[0], 'TASK_CONTEXT_REPOSITORY_STALE');
-  assert.deepEqual(await call('task_reconciliation', exact), review);
+  const staleSource = await call('task_context', {}, true);
+  assert.equal(staleSource.backendCode, 'TASK_CONTEXT_REPOSITORY_STALE');
+  assert.match(staleSource.nextAction, /projects refresh/);
+  assert.equal((await call('execution_readiness')).reasonCodes[0], 'TASK_CONTEXT_REPOSITORY_STALE');
+  // All historical facts must be identical. Only live eligibility and recovery advice change.
+  const staleReview = await call('task_reconciliation', exact);
+  assert.equal(review.feedbackEligible, true);
+  assert.match(review.profileDigest, /^[a-f0-9]{64}$/);
+  assert.equal(review.nextAction, review.deliveryReview.nextAction);
+  assert.deepEqual(staleReview, { ...review, feedbackEligible: false, profileDigest: null,
+    nextAction: 'Run ec-archaitech projects refresh, then reopen the review.',
+    deliveryReview: { ...review.deliveryReview, nextAction: 'Run ec-archaitech projects refresh, then reopen the review.',
+      reasons: ['Run ec-archaitech projects refresh, then reopen the review.',
+        'Review the current approved plan and its requirements.', ...review.deliveryReview.reasons] } });
   const stale = await call('planning_state', { sessionId }); assert.equal(stale.plans.status, 'STALE'); assert.equal(stale.schedule.status, 'NOT_STARTED');
 });
 
@@ -300,4 +325,88 @@ test('stdio uses the bound session, never retries an uncertain request or emits 
     fetcher:async url=>{calls.push(url); throw Error('offline');} });
   assert.deepEqual(calls,['http://127.0.0.1:4173/api/projects/'+id]);
   assert.equal(lines.length,1); assert.equal(lines[0].result.isError,true);
+});
+
+test('correction rechecks real source and reassessment under lock and recovers the exact publication', async t => {
+  const { data, project, prefix, repo, post, call, exact, correction, randomUUID, sessionId } = await approvedPlanningFixture(t);
+  const { RequirementsStore } = await import('../src/requirements-registry.mjs');
+  const { GuidedProjectDiscoveryStore } = await import('../src/guided-project-discovery.mjs');
+  const { createProjectIdentity } = await import('../src/platform-contracts.mjs');
+  const identity = await createProjectIdentity(project);
+  const requirements = new RequirementsStore(data, identity);
+  const discovery = new GuidedProjectDiscoveryStore(data, identity);
+  const registry = await requirements.read();
+  const url = prefix + '/task-reconciliation/feedback?' + new URLSearchParams(exact);
+  const feedbackFor = review => ({ ...correction, requestId: randomUUID(), profileDigest: review.profileDigest,
+    reviewDigest: review.reviewDigest, requirementId: review.requirementIds[0] });
+  const original = feedbackFor(await call('task_reconciliation', exact));
+  await post(url, original);
+  const file = path.join(repo, 'app.js');
+  await fs.appendFile(file, '// changed after review\n');
+  await post(prefix + '/understanding', {});
+  const review = await call('task_reconciliation', exact);
+  const updated = { ...feedbackFor(review), reassesses: original.requestId };
+  await post(url, { ...updated, reassesses: randomUUID() }, false);
+  await post(url, updated);
+  assert.equal((await post(url, updated)).idempotent, true);
+  const prior = await discovery.read();
+  const start = { intent: 'improve', objective: updated.expectedBehavior, expectedRevision: prior.revision };
+  await post(prefix + '/guided-discovery', { ...start, feedbackId: original.requestId }, false);
+  const { session } = await post(prefix + '/guided-discovery', { ...start, feedbackId: updated.requestId });
+  for (const q of session.questions) await call('discovery_answer', { sessionId: session.sessionId,
+    questionId: q.questionId, expectedRevision: (await discovery.read()).revision,
+    response: 'Cover notification changes in the existing app.js tests.', inputProvenance: 'user-provided' });
+  const record = await discovery.read();
+  const proposal = { sessionId: session.sessionId, expectedRevision: registry.revision, expectedDigest: registry.integrityDigest,
+    expectedDiscoveryRevision: record.revision, expectedDiscoveryDigest: record.integrityDigest,
+    correctionDigest: session.correction.feedbackDigest, requirements: registry.requirements.map(item => ({ ...item,
+      status: 'proposed', sourceReferences: [...item.sourceReferences, 'feedback:' + updated.requestId + ':' + session.correction.feedbackDigest] })) };
+  for (const correctionDigest of [undefined, review.feedback[0].feedbackDigest])
+    await assert.rejects(requirements.reviseWithDiscovery({ ...proposal, correctionDigest }), /REQUIREMENTS_SESSION_INVALID/);
+  const bytes = await fs.readFile(file);
+  await fs.appendFile(file, '// stale before lock\n');
+  await assert.rejects(requirements.reviseWithDiscovery(proposal), /PROJECT_STATE_STALE/);
+  await fs.writeFile(file, bytes);
+  const changed = new RequirementsStore(data, identity, { checkpoint: async stage => {
+    if (stage === 'before-correction-publication') await fs.appendFile(file, '// changed under lock\n');
+  } });
+  await assert.rejects(changed.reviseWithDiscovery(proposal), /PROJECT_STATE_STALE/);
+  assert.deepEqual(await requirements.read(), registry);
+  assert.deepEqual(await discovery.read(), record);
+  await fs.writeFile(file, bytes);
+  const interrupted = new RequirementsStore(data, identity, { checkpoint: stage => {
+    if (stage === 'after-correction-publication') throw Error('interrupted');
+  } });
+  await assert.rejects(interrupted.reviseWithDiscovery(proposal), /interrupted/);
+  const reopened = new RequirementsStore(data, identity);
+  await reopened.recover();
+  const first = await reopened.reviseWithDiscovery(proposal);
+  assert.equal(first.idempotent, true);
+  assert.equal((await requirements.reviseWithDiscovery(proposal)).idempotent, true);
+  assert.equal(first.registry.revision, registry.revision + 1);
+  assert.deepEqual(first.registry.requirements.map(r => r.requirementId), registry.requirements.map(r => r.requirementId));
+  assert(first.registry.requirements.every(r => r.status === 'proposed'));
+  const restored = await new GuidedProjectDiscoveryStore(data, identity).read();
+  assert.deepEqual(restored.sessions[0].supersededRequirements, registry);
+  assert.equal(restored.sessions[1].requirementsDigest, first.registry.integrityDigest);
+  assert.equal(restored.sessions[0].sessionId, sessionId);
+  const edit = { ...proposal, expectedRevision: first.registry.revision, expectedDigest: first.registry.integrityDigest,
+    expectedDiscoveryRevision: restored.revision, expectedDiscoveryDigest: restored.integrityDigest,
+    correctionDigest: undefined, requirements: first.registry.requirements };
+  await fs.appendFile(file, '// stale edit\n');
+  await assert.rejects(reopened.reviseWithDiscovery(edit), /PROJECT_STATE_STALE/);
+  assert.equal((await reopened.reviseWithDiscovery(proposal)).idempotent, true);
+  await fs.writeFile(file, bytes);
+  const results = await Promise.all([reopened.reviseWithDiscovery(edit), requirements.reviseWithDiscovery(edit)]);
+  assert.equal(results.filter(item => item.idempotent).length, 1);
+  await assert.rejects(reopened.reviseWithDiscovery({ ...edit, sessionRisks: ['conflict'] }), /REVISION_CONFLICT/);
+});
+
+test('MCP preserves missing-registration errors and recommends local initialization', async () => {
+  const { result } = await handleMcpMessage({ jsonrpc: '2.0', id: 1, method: 'tools/call',
+    params: { name: 'task_context', arguments: {} } }, { projectId: id,
+    fetcher: async () => Response.json({ code: 'PROJECT_NOT_FOUND' }, { status: 404 }) });
+  assert(result.isError);
+  assert.deepEqual(JSON.parse(result.content[0].text), { code: 'MCP_BACKEND_REJECTED',
+    backendCode: 'PROJECT_NOT_FOUND', nextAction: 'Register this repository with ec-archaitech init.' });
 });

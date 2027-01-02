@@ -211,3 +211,11 @@ test('review distinguishes verifier start order, unknown chronology and current 
     'new Date(attempt.startedAt).toLocaleString()']) assert(review.includes(text), text);
   assert.doesNotMatch(review, /review\.attempts\[0\]|\.sort\(/);
 });
+
+test('follow-up review uses current applicability and retains an accessible explicit reassessment', () => {
+  for (const label of ['Reassess against current source', 'Record reassessment', 'Use this review for my draft',
+    'Recheck current source', 'entry.replacedBy', 'entry.current', 'item.current']) assert(appJs.includes(label));
+  const draft = appJs.slice(appJs.indexOf('function followUpButton'), appJs.indexOf('function userTestForm'));
+  assert.match(draft, /state.objectiveDraft = entry.requested;/);
+  assert.doesNotMatch(draft, /Follow up on feedback/);
+});

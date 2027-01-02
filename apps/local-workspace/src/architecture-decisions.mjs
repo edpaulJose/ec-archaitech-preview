@@ -103,7 +103,13 @@ export function composeArchitectureDecision(input, projectIdentity) {
   const evidence = normalizeEvidence(input.evidence ?? [], expected);
   const stale = evidence.some(item => item.status === 'STALE' || item.status === 'UNAVAILABLE'); const contradictory = evidence.some(item => item.status === 'CONTRADICTORY');
   const evaluation = evaluateArchitecture({ objective: input.objective, requirements: { requirementIds: unique(input.requirementIds) }, context: { files: evidence.map(item => ({ path: item.reference })) }, alternatives: input.alternatives, weights: input.weights ?? {}, selectedAlternativeId: input.selectedAlternativeId ?? alternatives[0].alternativeId });
-  const recommendation = { ...evaluation.recommendation, status: 'proposed', nonAuthoritative: true, humanApprovalRequired: true };
+  // The comparison engine ranks the first alternative by default. A ranking
+  // alone must never resolve an open architecture question.
+  const recommendation = input.selectedAlternativeId
+    ? { ...evaluation.recommendation, status: 'proposed', nonAuthoritative: true, humanApprovalRequired: true }
+    : { status: 'unresolved', selectedAlternativeId: null, rejectedAlternatives: [], tradeoffs: [],
+        rationale: 'No approach selected. Review the alternatives before planning.',
+        nonAuthoritative: true, humanApprovalRequired: true };
   return { schema: 'EC-ARCHAITECT-ARCHITECTURE-DECISION-V1', decisionId, ...expected, objective: String(input.objective), requirementIds: unique(input.requirementIds), alternatives, evaluation: evaluation.evaluation, recommendation, rationale: String(input.rationale ?? recommendation.rationale), tradeoffs: unique(input.tradeoffs ?? recommendation.tradeoffs), technologyDecisions: unique(input.technologyDecisions), integrationDecisions: unique(input.integrationDecisions), considerations: { security: String(input.considerations?.security ?? 'unknown'), performance: String(input.considerations?.performance ?? 'unknown'), reliability: String(input.considerations?.reliability ?? 'unknown'), scalability: String(input.considerations?.scalability ?? 'unknown') }, dependencies: unique(input.dependencies), constraints: unique(input.constraints), evidence, status: contradictory ? 'contradictory' : stale ? 'stale' : (input.status ?? 'proposed'), supersedes: input.supersedes == null ? null : String(input.supersedes), authority: 'recommendation-only', implementationAuthorization: 'not-granted' };
 }
 

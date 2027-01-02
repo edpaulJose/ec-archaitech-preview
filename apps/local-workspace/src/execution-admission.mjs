@@ -1,4 +1,6 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
+import { parseBoundGrantIntent } from './authorization/grant-intent.mjs';
+import { verifyIsolationReport } from './execution-broker.mjs';
 import { scopeDigest as legacyApprovalScopeDigest } from './authorization/approval-lifecycle.mjs';
 
 export const EXECUTION_ADMISSION_SCHEMA = 'EC-ARCHAITECT-EXECUTION-ADMISSION-V1';
@@ -132,7 +134,7 @@ function check(snapshot, request, now) {
   if (!snapshot?.human?.membership?.active || !roles.includes(snapshot.human.membership.role) ||
       !positive(snapshot.human.membership.sequence)) codes.add('PROJECT_MEMBERSHIP_INVALID');
 
-  if (!currentProject || snapshot.project.projectId !== request.projectId) codes.add('PROJECT_BINDING_MISMATCH');
+  if (!currentProject || !SHA256.test(snapshot.expectedProjectIdentityDigest) || !nonempty(snapshot.sourceRevision)) codes.add('PROJECT_BINDING_MISMATCH');
   if (!plan || plan.planId !== request.planId || !positive(plan.planRevision) ||
       plan.planRevision !== request.planRevision || snapshot.latestPlanRevision !== request.planRevision ||
       plan.planStatus === 'superseded') codes.add('PLAN_REVISION_STALE');
@@ -147,7 +149,7 @@ function check(snapshot, request, now) {
       approval.planId !== request.planId || approval.planRevision !== request.planRevision ||
       approval.planDigest !== request.planDigest || approval.active !== true || approval.membershipValid !== true ||
       !nonempty(approval.approvalId) || !nonempty(approval.eventId) || !positive(approval.eventSequence) ||
-      approval.planRegistryRevision > (snapshot.revisions?.planRegistry ?? 0) ||
+      !positive(approval.planRegistryRevision) || approval.planRegistryRevision > (snapshot.revisions?.planRegistry ?? 0) ||
       !((approval.schema === 'EC-ARCHAITECT-PROJECT-APPROVAL-V1' &&
         approval.scopeDigest === legacyApprovalScopeDigest(plan?.authorizedImplementationScope ?? null)) ||
         (approval.schema === 'EC-ARCHAITECT-GITHUB-OWNER-PLAN-APPROVAL-V1' &&
@@ -229,7 +231,8 @@ function check(snapshot, request, now) {
       sandbox.workspaceId !== request.workspaceId || sandbox.planDigest !== request.planDigest ||
       sandbox.providerId !== request.providerId || sandbox.capabilities?.filesystemContainment !== true ||
       sandbox.capabilities?.processIsolation !== true || sandbox.capabilities?.networkIsolation !== true ||
-      sandbox.capabilities?.resourceLimits !== true || sandbox.policyDigest !== workspace?.policyDigest) {
+      sandbox.capabilities?.resourceLimits !== true || !SHA256.test(sandbox.policyDigest ?? '') || sandbox.policyDigest !== workspace?.policyDigest ||
+      sandbox.policyDigest !== hash(workspace?.policy ?? null)) {
     codes.add('SANDBOX_POLICY_MISMATCH');
   }
 
@@ -237,8 +240,8 @@ function check(snapshot, request, now) {
   if (grant) {
     if (grant.status === 'REVOKED') codes.add('GRANT_REVOKED');
     if (grant.status === 'CONSUMED') codes.add('GRANT_ALREADY_CONSUMED');
-    if (grant.expiresAt && Date.parse(grant.expiresAt) <= now) codes.add('GRANT_EXPIRED');
-    if (grant.status !== 'ISSUED' || grant.projectId !== request.projectId ||
+    if (!validTime(grant.expiresAt) || Date.parse(grant.expiresAt) <= now) codes.add('GRANT_EXPIRED');
+    if (grant.grantId !== request.grantId || grant.status !== 'ISSUED' || grant.projectId !== request.projectId ||
         grant.projectIdentityDigest !== snapshot.expectedProjectIdentityDigest || grant.planId !== request.planId ||
         grant.planRevision !== request.planRevision || grant.planDigest !== request.planDigest ||
         grant.taskId !== request.taskId || grant.providerId !== request.providerId ||
@@ -308,7 +311,7 @@ export async function evaluateExecutionAdmission({ request, resolveAuthoritative
   const evaluatedAtValue = now();
   const evaluatedAt = evaluatedAtValue instanceof Date ? evaluatedAtValue.toISOString() : String(evaluatedAtValue);
   const at = Date.parse(evaluatedAt);
-  const safeRequest = exactRequest(request) ? request : {
+  const safeRequest = exactRequest(request) ? Object.freeze({ ...request }) : {
     admissionRequestId: nonempty(request?.admissionRequestId) ? request.admissionRequestId : 'invalid-request',
     projectId: nonempty(request?.projectId) ? request.projectId : 'invalid-project',
     planId: nonempty(request?.planId) ? request.planId : 'invalid-plan',
@@ -332,13 +335,16 @@ export async function evaluateExecutionAdmission({ request, resolveAuthoritative
     }
     const initial = check(first, safeRequest, at);
     const second = await resolveAuthoritativeState(safeRequest);
-    if (!second || hash(first) !== hash(second)) return resultFor(safeRequest, evaluatedAt, initial, true);
+    if (!second || initial.authoritativeStateDigest !== hash(second)) return resultFor(safeRequest, evaluatedAt, initial, true);
     const finalClock = now();
     const finalAt = finalClock instanceof Date ? finalClock.getTime() : Date.parse(String(finalClock));
-    if (!Number.isFinite(finalAt)) return resultFor(safeRequest, evaluatedAt,
+    if (!Number.isFinite(finalAt) || finalAt < at) return resultFor(safeRequest, evaluatedAt,
       { reasonCodes: ['AUTHORITATIVE_STATE_UNAVAILABLE'], references: {}, revisions: {} });
     const finalCheck = check(second, safeRequest, finalAt);
-    if (!exactRequest(request)) finalCheck.reasonCodes.push('AUTHORITATIVE_STATE_UNAVAILABLE');
+    if (!exactRequest(request) || Object.keys(request).length !== Object.keys(safeRequest).length ||
+        Object.keys(safeRequest).some(key => request[key] !== safeRequest[key])) {
+      finalCheck.reasonCodes.push('AUTHORITATIVE_STATE_UNAVAILABLE');
+    }
     return resultFor(safeRequest, evaluatedAt, finalCheck);
   } catch {
     return resultFor(safeRequest, evaluatedAt, { reasonCodes: ['AUTHORITATIVE_STATE_UNAVAILABLE'], references: {}, revisions: {} });
@@ -354,3 +360,73 @@ export function admissionProjection({ schedule = null, sandboxQualification = 'N
 }
 
 export const executionAdmissionReasons = REASONS;
+
+// Internal preflight only. No HTTP/CLI input can select a trust anchor, assert
+// a grant, or turn a matching observation into execution authority.
+export async function inspectControlledExecution({ request, resolveAuthoritativeState, measure, publicKey, now = () => new Date() }) {
+  const closed = { dispatchGate: 'CLOSED', executionAuthorization: 'not-granted' };
+  try {
+    const copy = Object.freeze({ ...request });
+    let state;
+    const read = async () => (state = structuredClone(await resolveAuthoritativeState(copy)));
+    const eligibility = await evaluateExecutionAdmission({ request: copy, resolveAuthoritativeState: read, now });
+    if (eligibility.decision !== 'ADMITTED' || !copy.grantId) return { ...closed, status: 'ADMISSION_REQUIRED' };
+    const { grant, implementation, runtime, workspace, providerQualification, human } = state;
+    const intent = grant.intent;
+    parseBoundGrantIntent(intent);
+    if (intent.maxUses !== 1 || intent.grantId !== copy.grantId || grant.intentDigest !== hash(intent) ||
+        intent.project.projectIdentityDigest !== state.expectedProjectIdentityDigest || intent.project.projectId !== copy.projectId ||
+        intent.repository.repositoryIdentity !== state.expectedRepositoryIdentity ||
+        intent.repository.canonicalRoot !== state.expectedRepositoryRoot || intent.repository.baselineHead !== state.sourceRevision ||
+        intent.repository.sourceSnapshotDigest !== workspace.snapshotDigest ||
+        intent.repository.rootInstanceId !== state.project.rootInstanceId ||
+        intent.workspace.canonicalRoot !== workspace.workspaceRoot ||
+        intent.workspace.workspaceIdentityDigest !== workspace.identityDigest ||
+        intent.workspace.rootInstanceId !== workspace.rootInstanceId ||
+        intent.request.taskSpecDigest !== hash(state.plan.tasks.find(task => task.id === copy.taskId)) ||
+        intent.request.requestDigest !== state.executionRequestDigest ||
+        intent.provider.platformProfileDigest !== runtime.runtimeDigest ||
+        intent.provider.qualificationDigest !== hash(providerQualification) ||
+        intent.network.transportProfileDigest !== runtime.brokerDigest ||
+        !validTime(providerQualification.expiresAt) ||
+        !validTime(human.sessionExpiresAt) ||
+        intent.plan.planId !== copy.planId || intent.plan.revision !== copy.planRevision ||
+        intent.plan.planDigest !== copy.planDigest || intent.plan.approvalEventId !== state.approval.eventId ||
+        intent.request.taskId !== copy.taskId || intent.request.scheduleId !== copy.scheduleId ||
+        intent.workspace.workspaceId !== copy.workspaceId || intent.workspace.policyDigest !== workspace.policyDigest ||
+        intent.provider.providerId !== copy.providerId || intent.provider.qualificationId !== providerQualification.qualificationId ||
+        intent.provider.version !== state.providerObservation.version ||
+        intent.plan.approvedScopeDigest !== state.approval.scopeDigest ||
+        intent.approver.principalId !== human.principalId || !nonempty(human.principalId) ||
+        grant.membershipSequence !== human.membership.sequence ||
+        intent.provider.executableSha256 !== state.providerObservation.executableSha256 || grant.expiresAt !== intent.expiresAt ||
+        human.assurance !== 'GITHUB_OAUTH_USER' || human.membership.role !== 'OWNER' ||
+        implementation?.active !== true || implementation.membershipSequence !== human.membership.sequence ||
+        implementation.intentDigest !== grant.intentDigest || implementation.leaseId !== copy.leaseId ||
+        implementation.ownerId !== human.identityDigest || implementation.eventId === state.approval.eventId ||
+        !nonempty(implementation.eventId) || !validTime(implementation.expiresAt) ||
+        Date.parse(implementation.expiresAt) <= now().getTime() ||
+        intent.request.taskIdentityDigest !== state.taskIdentityDigest ||
+        intent.operations.promptDigest !== state.approvedPromptDigest ||
+        hash(intent.operations.allowedCommands) !== state.approvedCommandsDigest ||
+        hash(intent.limits) !== state.approvedLimitsDigest ||
+        hash(intent.filesystem) !== state.approvedFilesystemDigest ||
+        !intent.filesystem.writePaths.length ||
+        intent.filesystem.writePaths.some(file => !state.plan.authorizedImplementationScope.files.includes(file))) {
+      return { ...closed, status: 'AUTHORITY_MISMATCH' };
+    }
+    const binding = Object.freeze({ challenge: randomBytes(32).toString('hex'),
+      stateDigest: eligibility.authoritativeStateDigest, intentDigest: grant.intentDigest,
+      policyDigest: workspace.policyDigest, runtimeDigest: runtime.runtimeDigest, imageDigest: runtime.imageDigest,
+      launcherDigest: runtime.launcherDigest, brokerDigest: runtime.brokerDigest,
+      snapshotDigest: workspace.snapshotDigest, implementationAuthorizationDigest: hash(implementation) });
+    const { report, signature } = await measure(binding);
+    const refreshed = await evaluateExecutionAdmission({ request: copy, resolveAuthoritativeState: read, now });
+    if (refreshed.decision !== 'ADMITTED' || refreshed.authoritativeStateDigest !== binding.stateDigest ||
+        Date.parse(implementation.expiresAt) <= now().getTime()) return { ...closed, status: 'ADMISSION_CHANGED' };
+    const result = verifyIsolationReport({ report, signature, publicKey, expected: binding, at: now().getTime() });
+    return { ...closed, status: 'PREFLIGHT_ONLY', reportDigest: result.reportDigest };
+  } catch {
+    return { ...closed, status: 'PREFLIGHT_UNVERIFIED' };
+  }
+}

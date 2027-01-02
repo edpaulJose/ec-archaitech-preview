@@ -1,3 +1,5 @@
+import { constants } from 'node:fs';
+import { checkInstallation } from './authorization/owner-bootstrap.mjs';
 import { inspectRepositoryUnderstanding } from './profile-composition.mjs';
 import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
@@ -7,12 +9,12 @@ import { ConcurrentMonitoringEventStore } from './external-monitoring.mjs';
 import { analyzeTaskDependencies } from './task-dependency-intelligence.mjs';
 import { buildExecutionIntelligence } from './agent-activity-intelligence.mjs';
 import { ProjectProfileStore } from './repository-profile.mjs';
-import { ProjectLifecycleStore } from './project-lifecycle.mjs';
+import { ProjectLifecycleStore, deliveryReviewState, recoveryAction } from './project-lifecycle.mjs';
 import { RequirementsStore } from './requirements-registry.mjs';
 import { ArchitectureDecisionStore, architectureDecisionValidity } from './architecture-decisions.mjs';
 import { EngineeringPlanStore, planningBinding, validatePlanArchitecture, taskExecutionReadiness } from './engineering-plan-approval.mjs';
 import { createTaskSchedule, TaskOrchestrationStore } from './task-orchestration.mjs';
-import { DeliveryFeedbackStore } from './delivery-feedback-contracts.mjs';
+import { DeliveryFeedbackStore, correctionSource } from './delivery-feedback-contracts.mjs';
 import { GuidedProjectDiscoveryStore } from './guided-project-discovery.mjs';
 import { AuthorizationRepository } from './authorization/authorization-repository.mjs';
 import { membershipOperations } from './authorization/project-membership.mjs';
@@ -358,6 +360,7 @@ export function projectTaskReview({ projectId, plan, task, approval, decision, e
       added: reviewFiles(changes.added), modified: reviewFiles(changes.modified), deleted: reviewFiles(changes.deletions), preExisting: reviewFiles(changes.preExistingChangedPaths),
       unchangedPreExisting: reviewFiles(changes.preExistingUnchangedPaths) }
   }));
+  // Frozen Preview 1 projection, used solely to recognize existing receipts.
   let nextAction = 'Review the remaining acceptance gates. No task has been accepted by this review.';
   if (decision !== 'APPROVED') nextAction = 'Review the historical plan decision before continuing.';
   else if (evidence.status === 'CONFLICT') nextAction = 'Resolve conflicting evidence before relying on these results.';
@@ -376,7 +379,7 @@ export function projectTaskReview({ projectId, plan, task, approval, decision, e
     outstanding: ['Qualified immutable evidence', 'Protected snapshot and provenance', 'Explicit task-specific owner acceptance'], nextAction };
 }
 
-export async function readTaskReconciliation({ dataDirectory, project, selection, directory }) {
+export async function readTaskReconciliation({ dataDirectory, project, selection, directory, correctionSessionId }) {
   const identity = await createProjectIdentity(project);
   const plans = new EngineeringPlanStore(dataDirectory, identity);
   const registry = await plans.read();
@@ -404,7 +407,7 @@ export async function readTaskReconciliation({ dataDirectory, project, selection
   const { inspectTaskAttempts } = await import('./independent-verifier.mjs');
   const evidence = await inspectTaskAttempts({ directory, identity, plan, task, approval, operationId: selection.operationId });
   const review = projectTaskReview({ projectId: project.id, plan, task, approval, decision, evidence });
-  const requirements = await new RequirementsStore(dataDirectory, identity).read();
+  let requirements = await new RequirementsStore(dataDirectory, identity).read();
   review.objective = plan.objective;
   review.taskObjective = task.objective;
   review.acceptanceCriteria = task.acceptanceCriteria;
@@ -412,6 +415,14 @@ export async function readTaskReconciliation({ dataDirectory, project, selection
   const bound = planningBinding(plan);
   const discovery = await new GuidedProjectDiscoveryStore(dataDirectory, identity).read();
   const sourceSession = discovery.sessions.find(item => item.sessionId === bound?.sessionId);
+  // Edits to a pending successor must still qualify against the exact confirmed
+  // predecessor. Ordinary review reads always use the active registry.
+  if (correctionSessionId && sourceSession?.supersededBy === correctionSessionId &&
+      requirements.lastGovernedRevision?.sessionId === correctionSessionId &&
+      discovery.sessions.at(-1)?.sessionId === correctionSessionId &&
+      discovery.sessions.at(-1).status === 'REQUIREMENTS_REVIEW') {
+    requirements = sourceSession.supersededRequirements;
+  }
   review.discoveryObjective = sourceSession?.objective ?? null;
   const requirementsMatch = sourceSession?.status === 'CONFIRMED' &&
     sourceSession.requirementsDigest === requirements.integrityDigest && sourceSession.requirementsRevision === requirements.revision;
@@ -431,13 +442,87 @@ export async function readTaskReconciliation({ dataDirectory, project, selection
   });
   review.feedbackEligible = decision === 'APPROVED' && requirementsMatch &&
     !registry.plans.some(item => item.planId === plan.planId && item.planRevision > plan.planRevision);
-  review.reviewDigest = sha256(review);
+  const legacy = sha256(review);
+  const understanding = await inspectRepositoryUnderstanding({ dataDirectory, projectIdentity: identity });
+  const currentArchitecture = review.architecture.every(ref => architecture.decisions.some(item =>
+    item.decisionId === ref.decisionId && item.revision === ref.revision && item.proposalDigest === ref.digest));
+  const currentProfile = understanding.status === 'CURRENT' ? understanding.profile.integrityDigest : null;
+  review.feedbackEligible &&= Boolean(currentProfile && currentArchitecture && evidence.status !== 'CONFLICT');
+  review.profileDigest = currentProfile;
+  review.reviewVersion = 2;
+  // Display text, UI order and feedback history cannot change the identity of the facts reviewed.
+  review.reviewDigest = sha256([review.reviewVersion, identity.identityDigest, project.id, task.id,
+    plan.planId, plan.planRevision, plan.planDigest, approval.eventId, decision, requirements.integrityDigest,
+    sourceSession?.requirementsDigest, review.architecture, evidence.status, review.attempts]);
+  const applicability = (profile, digest) => {
+    const changes = [];
+    if (!review.feedbackEligible) changes.push('The current plan, requirements or source cannot be verified.');
+    if (profile !== currentProfile) changes.push('The repository profile changed.');
+    if (![legacy, review.reviewDigest].includes(digest)) changes.push('The task review or its verification evidence changed.');
+    return { current: !changes.length, changes };
+  };
+  review.deliveryReview = deliveryReviewState(review);
+  const reason = !currentProfile ? 'TASK_CONTEXT_REPOSITORY_STALE' :
+    !sourceSession ? 'TASK_CONTEXT_DISCOVERY_STALE' : !requirementsMatch ? 'TASK_CONTEXT_REQUIREMENTS_STALE' :
+    !currentArchitecture ? 'TASK_CONTEXT_ARCHITECTURE_STALE' : null;
+  if (reason) review.deliveryReview.reasons.unshift(recoveryAction(reason));
+  review.nextAction = review.deliveryReview.nextAction = recoveryAction(reason) ?? review.deliveryReview.nextAction;
   const history = await new DeliveryFeedbackStore(dataDirectory, identity).read();
   const deliveryId = sha256([project.id, plan.planId, plan.planRevision, plan.planDigest, task.id]);
+  review.userTests = (history.userTests ?? []).filter(item => item.deliveryId === deliveryId).map(item => ({
+    ...applicability(item.profileDigest, item.reviewDigest),
+    requestId: item.requestId, outcome: item.outcome, observation: item.observedBehavior, recordedAt: item.observedAt,
+    assurance: item.assurance, reviewedDigest: item.reviewDigest, profileDigest: item.profileDigest
+  }));
+  if (sourceSession?.correction) {
+    const source = correctionSource(history, sourceSession.correction.requestId);
+    if (sha256(source) !== sha256(sourceSession.correction)) throw Error('REVIEW_FEEDBACK_CONFLICT');
+    review.correctionOf = source;
+  }
   review.feedback = history.feedback.filter(item => item.deliveryId === deliveryId).map(item => ({
-    requestId: item.feedbackId, requirementId: item.evidence.find(ref => ref.kind === 'requirement')?.reference,
+    ...applicability(item.evidence.find(ref => ref.kind === 'repository-profile')?.digest,
+      item.evidence.find(ref => ref.kind === 'review')?.digest),
+    feedbackDigest: item.feedbackDigest,
+    reassesses: item.evidence.find(ref => ref.kind === 'reassesses')?.reference ?? null,
+    replacedBy: history.feedback.find(other => other.evidence.some(ref =>
+      ref.kind === 'reassesses' && ref.reference === item.feedbackId))?.feedbackId ?? null,
+    requestId: item.feedbackId, classification: item.classification,
+    followUps: discovery.sessions.filter(session => session.correction?.requestId === item.feedbackId &&
+      session.correction.feedbackDigest === item.feedbackDigest).map(session => ({
+      sessionId: session.sessionId, status: session.status, requirementsRevision: session.requirementsRevision,
+      requirementIds: session.requirementIds, plans: registry.plans.filter(candidate =>
+        planningBinding(candidate)?.sessionId === session.sessionId).map(candidate => ({
+        planId: candidate.planId, planRevision: candidate.planRevision, planDigest: candidate.planDigest
+      }))
+    })),
+    requirementId: item.evidence.find(ref => ref.kind === 'requirement')?.reference,
     observed: item.observedBehavior, requested: item.expectedBehavior, recordedAt: item.observedAt,
     reviewedDigest: item.evidence.find(ref => ref.kind === 'review')?.digest
   }));
   return review;
+}
+
+export async function readVerifierConfiguration(dataDirectory, offlineVerifierConfig) {
+  if (!offlineVerifierConfig) return null;
+  if (!path.isAbsolute(offlineVerifierConfig)) throw new Error('INVALID_CONFIGURATION');
+  const handle = await fs.open(offlineVerifierConfig, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+  let configuration;
+  try {
+    const stat = await handle.stat();
+    if (!stat.isFile() || stat.nlink !== 1 || stat.uid !== process.getuid() || (stat.mode & 0o077) || stat.size > 65536) throw new Error('INVALID_CONFIGURATION');
+    configuration = JSON.parse(await handle.readFile('utf8'));
+  } finally { await handle.close(); }
+  if (await fs.realpath(configuration.dataDirectory) !== await fs.realpath(dataDirectory)) throw new Error('DATA_ROOT_MISMATCH');
+  return configuration;
+}
+
+export async function readReviewProjects(dataDirectory, protection) {
+  const file = await fs.open(path.join(dataDirectory, 'projects.json'), constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+  try {
+    if (!(await file.stat()).isFile()) throw Error('PROJECT_REGISTRY_INVALID');
+    const record = JSON.parse(await file.readFile('utf8'));
+    if (record.schema !== 'EC-AIRCHITECT-PROJECT-REGISTRY-V1' || !Array.isArray(record.projects)) throw Error('PROJECT_REGISTRY_INVALID');
+    await checkInstallation(dataDirectory, record.projects, protection);
+    return record.projects;
+  } finally { await file.close(); }
 }

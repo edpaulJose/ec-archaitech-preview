@@ -1,3 +1,4 @@
+import { validateCompletionChoice } from './authorization-validator.mjs';
 import crypto from 'node:crypto';
 import { assertSessionIdentity } from './human-identity.mjs';
 import { authorizationDigest } from './authorization-repository.mjs';
@@ -213,7 +214,96 @@ function replayWorkspaceEnrollment({ binding, state, event }) {
   }] };
 }
 
+export const completionDecisionTypes = Object.freeze({
+  task: 'external-task-decision-v1',
+  delivery: 'delivery-decision-v1',
+});
+
+const completionDigests = ['projectIdentityDigest', 'planDigest', 'requirementsDigest',
+  'architectureDigest', 'scopeDigest', 'approvedScopeDigest', 'workspaceDigest', 'afterDigest', 'policyDigest',
+  'criteriaDigest', 'verificationDigest', 'receiptDigest'];
+const subjectFields = {
+  task: ['taskId', 'operationId', 'taskDigest', 'beforeDigest', 'commandDigest', 'actorId', 'actorAssurance'],
+  delivery: ['deliveryId', 'buildDigest', 'userTestDigest', 'acceptedTasksDigest'],
+};
+const isDigest = value => typeof value === 'string' && DIGEST.test(value);
+const isId = value => typeof value === 'string' && /^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,255}$/.test(value);
+const sameSubject = (a, b) => a.kind === b.kind && a.planId === b.planId &&
+  a.planRevision === b.planRevision && a.taskId === b.taskId;
+
+function validateCompletionReview(review, binding, state, accepting) {
+  const fields = subjectFields[review?.kind];
+  const approval = state?.githubOwnerPlanApprovals?.[planKey(review)] ?? state?.approvals?.[review.approvalId];
+  const expected = ['kind', 'projectId', 'repositoryIdentity', 'planId', 'planRevision', 'approvalId',
+    'approvalEventId', 'outcome', ...completionDigests, ...(Array.isArray(fields) ? fields : [])];
+  if (!Array.isArray(fields) || !expected.every(key => Object.hasOwn(review, key)) ||
+      Object.keys(review).length !== expected.length || !isId(review.planId) || !positiveSequence(review.planRevision) ||
+      !isId(review.approvalId) || !isId(review.approvalEventId) || review.projectId !== binding.projectId ||
+      review.projectIdentityDigest !== binding.projectIdentityDigest || review.repositoryIdentity !== binding.repositoryIdentity ||
+      !completionDigests.every(key => isDigest(review[key])) || !fields.filter(k => k.endsWith('Digest')).every(k => isDigest(review[k])) ||
+      !['VERIFIED', 'FAILED', 'INCONCLUSIVE'].includes(review.outcome) || (accepting && review.outcome !== 'VERIFIED') ||
+      (review.kind === 'task' ? (!isId(review.taskId) || !isId(review.operationId) || typeof review.actorId !== 'string' || !review.actorId.trim() ||
+        review.actorId.length > 256 || !['CLAIMED', 'INDEPENDENTLY_IDENTIFIED'].includes(review.actorAssurance)) : !isId(review.deliveryId)) ||
+      approval?.decision !== 'APPROVED' || approval.approvalId !== review.approvalId ||
+      approval.projectId !== review.projectId || approval.projectIdentityDigest !== review.projectIdentityDigest ||
+      approval.canonicalRepositoryRoot !== binding.repositoryRoot || approval.planDigest !== review.planDigest ||
+      planKey(approval) !== planKey(review) || approval.scopeDigest !== review.approvedScopeDigest ||
+      (review.kind === 'task' && approval.schema !== githubApprovalSchema &&
+        !approval.authorizedImplementationScope?.tasks?.includes(review.taskId)) ||
+      (approval.schema !== githubApprovalSchema && approval.status !== 'ACTIVE')) {
+    throw new Error('COMPLETION_REVIEW_INVALID');
+  }
+}
+
+// Resolve a lost response without ever processing a second decision. Returned
+// history is informational only, including after revocation or proof expiry.
+export function completionDecisionRetry(current, actor, kind, input) {
+  const choice = validateCompletionChoice(input);
+  const record = current.state?.completionHistory?.find(item => item.choice.requestId === choice.requestId);
+  if (!record) return null;
+  if (record.principalId !== actor.principalId || record.review.kind !== kind ||
+      record.membershipSequence !== current.state.githubMembers?.[actor.principalId]?.sequence ||
+      authorizationDigest(record.choice) !== authorizationDigest(choice))
+    throw new Error('COMPLETION_REQUEST_CONFLICT');
+  return { historical: true, eventId: record.eventId, sequence: record.eventSequence,
+    decision: record.choice.decision, reviewDigest: record.choice.reviewDigest };
+}
+
+// Historical replay validates the decision as of its sequence. It never
+// establishes present custody or releases work from a mutable local ledger.
+function replayCompletion({ binding, state, event }) {
+  const record = recordFromEvent(event);
+  const fields = ['schema', 'choice', 'review', 'principalId', 'assurance', 'membershipSequence',
+    'previousEventId', 'ledgerHead', 'role'];
+  const member = state?.githubMembers?.[record?.principalId];
+  if (!record || Object.keys(event.payload).length !== 1 || Object.keys(record).length !== fields.length ||
+      !fields.every(key => Object.hasOwn(record, key)) || record.schema !== 'EC-ARCHAITECT-HUMAN-COMPLETION-V1' ||
+      !isDigest(record.ledgerHead) || record.ledgerHead !== event.priorHash || !isId(event.eventId) ||
+      record.role !== 'OWNER' || record.assurance !== 'GITHUB_OAUTH_USER' ||
+      !/^github:[1-9][0-9]*$/.test(record.principalId) || member?.role !== 'OWNER' ||
+      member.sequence !== record.membershipSequence || !positiveSequence(member.sequence) ||
+      member.sequence >= event.sequence || !record.review) throw new Error('COMPLETION_EVENT_INVALID');
+  const choice = validateCompletionChoice(record.choice);
+  const { review } = record;
+  validateCompletionReview(review, binding, state, choice.decision === 'ACCEPT');
+  if (![githubApprovalEvent, 'approval-decision'].includes(event.approvalCommand?.type) ||
+      event.approvalCommand.payload.record.approvalId !== review.approvalId ||
+      event.type !== completionDecisionTypes[review.kind] || event.requestId !== 'completion-' + choice.requestId ||
+      event.sequence !== choice.expectedSequence + 1 || authorizationDigest(review) !== choice.reviewDigest)
+    throw new Error('COMPLETION_BINDING_CONFLICT');
+  const history = state.completionHistory ?? [];
+  const previous = history.findLast(item => sameSubject(item.review, review));
+  if ((previous?.eventId ?? null) !== record.previousEventId ||
+      history.some(item => item.choice.reviewDigest === choice.reviewDigest || item.choice.requestId === choice.requestId))
+    throw new Error('COMPLETION_DECISION_CONFLICT');
+  return { ...state, completionHistory: [...history, {
+    ...record, eventId: event.eventId, eventSequence: event.sequence, recordedAt: event.recordedAt,
+  }] };
+}
+
 export const approvalOperations = Object.freeze({
+  [completionDecisionTypes.task]: Object.freeze({ kind: 'project', terminal: false, replayOnly: true, transition: replayCompletion }),
+  [completionDecisionTypes.delivery]: Object.freeze({ kind: 'project', terminal: false, replayOnly: true, transition: replayCompletion }),
   [githubApprovalEvent]: { kind: 'project', terminal: false, transition: replayGitHubApproval },
   [githubRequirementsConfirmationEvent]: { kind: 'project', terminal: false, transition: replayGitHubRequirementsConfirmation },
   [githubRequirementsDeferralEvent]: { kind: 'project', terminal: false, transition: replayGitHubRequirementsDeferral },
